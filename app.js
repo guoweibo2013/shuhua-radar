@@ -377,6 +377,49 @@ function toast(message) {
   toast.timer = setTimeout(() => node.classList.remove("show"), 2200);
 }
 
+const STUDIO_STYLES = [
+  {
+    id: "poster",
+    label: "大字海报",
+    description: "标题主导，适合热点",
+    caption: "hot",
+  },
+  {
+    id: "ink",
+    label: "文人纸墨",
+    description: "传统留白，适合书画",
+    caption: "knowledge",
+  },
+  {
+    id: "brief",
+    label: "新闻简讯",
+    description: "重点清晰，适合资讯",
+    caption: "hot",
+  },
+  {
+    id: "exhibition",
+    label: "展讯清单",
+    description: "日期与内容并重",
+    caption: "hot",
+  },
+  {
+    id: "question",
+    label: "深色问答",
+    description: "问题引导，适合互动",
+    caption: "interaction",
+  },
+  {
+    id: "grid",
+    label: "纯色格栅",
+    description: "现代块面，适合日更",
+    caption: "knowledge",
+  },
+];
+
+const STUDIO_STYLE_MAP = Object.fromEntries(
+  STUDIO_STYLES.map((style) => [style.id, style]),
+);
+
 function eventDateParts(value) {
   const date = new Date(value || Date.now());
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -400,21 +443,35 @@ function eventHue(event) {
 
 function posterTheme(style, event) {
   const hue = Number.isFinite(eventHue(event)) ? eventHue(event) : 35;
-  if (style === "knowledge") {
+  if (style === "ink") {
     return {
-      label: "知识卡",
-      description: "适合收藏和二次解释",
-      bg: `hsl(${hue}, 22%, 95%)`,
-      ink: "#1d3027",
-      muted: "#5b6d61",
-      accent: "#2e6951",
-      line: `hsla(${hue}, 22%, 28%, .22)`,
+      bg: `hsl(${hue}, 18%, 91%)`,
+      ink: "#2a211a",
+      muted: "#695a4b",
+      accent: "#9a3027",
+      line: `hsla(${hue}, 18%, 28%, .24)`,
     };
   }
-  if (style === "interaction") {
+  if (style === "brief") {
     return {
-      label: "互动卡",
-      description: "适合评论区讨论",
+      bg: `hsl(${hue}, 16%, 96%)`,
+      ink: "#172128",
+      muted: "#52616a",
+      accent: "#355d72",
+      line: `hsla(${hue}, 20%, 30%, .2)`,
+    };
+  }
+  if (style === "exhibition") {
+    return {
+      bg: `hsl(${hue}, 17%, 92%)`,
+      ink: "#29231e",
+      muted: "#665a4e",
+      accent: "#8b4b32",
+      line: `hsla(${hue}, 18%, 28%, .22)`,
+    };
+  }
+  if (style === "question") {
+    return {
       bg: `hsl(${hue}, 24%, 18%)`,
       ink: "#f2eadb",
       muted: "#aaa394",
@@ -422,9 +479,16 @@ function posterTheme(style, event) {
       line: "rgba(242,234,219,.18)",
     };
   }
+  if (style === "grid") {
+    return {
+      bg: `hsl(${hue}, 26%, 91%)`,
+      ink: "#1e1d1a",
+      muted: "#5e574d",
+      accent: "#355c50",
+      line: `hsla(${hue}, 24%, 24%, .28)`,
+    };
+  }
   return {
-    label: "快讯卡",
-    description: "适合抢先发布热点",
     bg: `hsl(${hue}, 22%, 91%)`,
     ink: "#26221e",
     muted: "#6e6255",
@@ -434,7 +498,7 @@ function posterTheme(style, event) {
 }
 
 function studioTitle(event, style) {
-  if (style === "interaction") {
+  if (style === "question") {
     return event.content?.question || "你怎么看这条书画新闻？";
   }
   const title = event.title || "";
@@ -495,7 +559,41 @@ function fitCanvasText(ctx, text, maxWidth, maxLines, preferredSize, minimumSize
   return { size, lines };
 }
 
-function createPosterCanvas(event, style) {
+function canvasBodyText(event) {
+  const raw = event.summary || event.content?.summary || "";
+  return /[。！？!?]$/.test(raw)
+    ? raw
+    : `${raw.replace(/[，；：、\s]+$/, "")}…`;
+}
+
+function drawCanvasTitle(ctx, text, x, y, maxWidth, maxLines, preferred, minimum, color) {
+  const layout = fitCanvasText(ctx, text, maxWidth, maxLines, preferred, minimum, 700);
+  ctx.font = `700 ${layout.size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+  ctx.fillStyle = color;
+  const lineHeight = Math.round(layout.size * 1.23);
+  layout.lines.forEach((line, index) => {
+    ctx.fillText(line, x, y + index * lineHeight);
+  });
+  return {
+    lines: layout.lines,
+    size: layout.size,
+    lineHeight,
+    bottom: y + layout.lines.length * lineHeight,
+  };
+}
+
+function drawCanvasBody(ctx, text, x, y, maxWidth, maxLines, preferred, minimum, color) {
+  const layout = fitCanvasText(ctx, text, maxWidth, maxLines, preferred, minimum, 400);
+  ctx.font = `400 ${layout.size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+  ctx.fillStyle = color;
+  const lineHeight = Math.round(layout.size * 1.48);
+  layout.lines.forEach((line, index) => {
+    ctx.fillText(line, x, y + index * lineHeight);
+  });
+  return y + layout.lines.length * lineHeight;
+}
+
+function createCanvasBase(style, event) {
   const width = 1080;
   const height = 1440;
   const canvas = document.createElement("canvas");
@@ -503,68 +601,237 @@ function createPosterCanvas(event, style) {
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("当前浏览器不支持 Canvas");
-
   const theme = posterTheme(style, event);
   const margin = 76;
   const textWidth = width - margin * 2;
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, width, height);
   ctx.textBaseline = "top";
+  return { canvas, ctx, theme, width, height, margin, textWidth };
+}
 
-  const title = studioTitle(event, style);
-  const titleLayout = fitCanvasText(
+function renderPosterStyle(base, event) {
+  const { ctx, theme, margin, textWidth } = base;
+  const title = drawCanvasTitle(
     ctx,
-    title,
+    studioTitle(event, "poster"),
+    margin,
+    82,
     textWidth,
-    style === "interaction" ? 3 : 1,
-    style === "interaction" ? 132 : 152,
+    1,
+    152,
     76,
-    700,
+    theme.ink,
   );
-  ctx.font = `700 ${titleLayout.size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
-  ctx.fillStyle = theme.ink;
-  const titleLineHeight = Math.round(titleLayout.size * 1.23);
-  let y = 82;
-  titleLayout.lines.forEach((line) => {
-    ctx.fillText(line, margin, y);
-    y += titleLineHeight;
-  });
-
-  const accentHeight = Math.max(138, titleLayout.lines.length * titleLineHeight);
+  const accentHeight = Math.max(138, title.bottom - 64);
   ctx.fillStyle = theme.accent;
   ctx.fillRect(44, 78, 7, accentHeight);
-
-  y += 18;
+  const ruleY = title.bottom + 18;
   ctx.fillStyle = theme.line;
-  ctx.fillRect(margin, y, textWidth, 2);
-  y += 42;
+  ctx.fillRect(margin, ruleY, textWidth, 2);
+  drawCanvasBody(
+    ctx,
+    canvasBodyText(event),
+    margin,
+    ruleY + 42,
+    textWidth,
+    9,
+    48,
+    32,
+    theme.muted,
+  );
+  return base.canvas;
+}
 
-  const rawBody = event.summary || event.content?.summary || "";
-  const bodyText = /[。！？!?]$/.test(rawBody)
-    ? rawBody
-    : `${rawBody.replace(/[，；：、\s]+$/, "")}…`;
-  const bodyLayout = fitCanvasText(ctx, bodyText, textWidth, 8, 48, 32, 400);
-  ctx.font = `400 ${bodyLayout.size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
-  ctx.fillStyle = theme.muted;
-  const bodyLineHeight = Math.round(bodyLayout.size * 1.48);
-  bodyLayout.lines.forEach((line) => {
-    ctx.fillText(line, margin, y);
-    y += bodyLineHeight;
-  });
+function renderInkStyle(base, event) {
+  const { ctx, theme, margin, textWidth } = base;
+  const title = drawCanvasTitle(
+    ctx,
+    studioTitle(event, "ink"),
+    margin + 26,
+    108,
+    textWidth - 26,
+    1,
+    132,
+    72,
+    theme.ink,
+  );
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(56, 116, 6, title.bottom - 110);
+  ctx.fillStyle = theme.line;
+  ctx.fillRect(margin + 26, title.bottom + 34, textWidth - 26, 1);
+  ctx.fillRect(margin + 26, title.bottom + 42, textWidth - 180, 1);
+  drawCanvasBody(
+    ctx,
+    canvasBodyText(event),
+    margin + 26,
+    title.bottom + 82,
+    textWidth - 80,
+    9,
+    46,
+    32,
+    theme.muted,
+  );
+  return base.canvas;
+}
 
-  return canvas;
+function renderBriefStyle(base, event) {
+  const { ctx, theme, margin, textWidth } = base;
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(0, 0, base.width, 292);
+  drawCanvasTitle(
+    ctx,
+    studioTitle(event, "brief"),
+    margin,
+    62,
+    textWidth,
+    2,
+    120,
+    66,
+    "#f8f5ec",
+  );
+  ctx.fillStyle = theme.line;
+  ctx.fillRect(margin, 346, textWidth, 2);
+  drawCanvasBody(
+    ctx,
+    canvasBodyText(event),
+    margin,
+    398,
+    textWidth,
+    10,
+    48,
+    32,
+    theme.muted,
+  );
+  return base.canvas;
+}
+
+function renderExhibitionStyle(base, event) {
+  const { ctx, theme, margin } = base;
+  ctx.font = '400 30px "Songti SC", STSong, serif';
+  ctx.fillStyle = theme.accent;
+  ctx.fillText(cnDate(event.published), margin, 74);
+  const title = drawCanvasTitle(
+    ctx,
+    studioTitle(event, "exhibition"),
+    margin,
+    154,
+    410,
+    2,
+    96,
+    64,
+    theme.ink,
+  );
+  const ruleY = Math.max(title.bottom + 48, 380);
+  ctx.fillStyle = theme.line;
+  ctx.fillRect(536, 154, 2, 980);
+  drawCanvasBody(
+    ctx,
+    canvasBodyText(event),
+    580,
+    172,
+    424,
+    12,
+    42,
+    30,
+    theme.muted,
+  );
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(76, ruleY, 280, 8);
+  return base.canvas;
+}
+
+function renderQuestionStyle(base, event) {
+  const { ctx, theme, margin, textWidth } = base;
+  const title = drawCanvasTitle(
+    ctx,
+    studioTitle(event, "question"),
+    margin,
+    90,
+    textWidth,
+    3,
+    132,
+    72,
+    theme.ink,
+  );
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(44, 92, 7, Math.max(148, title.bottom - 88));
+  const ruleY = title.bottom + 34;
+  ctx.fillStyle = theme.line;
+  ctx.fillRect(margin, ruleY, textWidth, 2);
+  drawCanvasBody(
+    ctx,
+    canvasBodyText(event),
+    margin,
+    ruleY + 46,
+    textWidth,
+    9,
+    46,
+    31,
+    theme.muted,
+  );
+  return base.canvas;
+}
+
+function renderGridStyle(base, event) {
+  const { ctx, theme, margin, textWidth } = base;
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(0, 0, base.width, 360);
+  drawCanvasTitle(
+    ctx,
+    studioTitle(event, "grid"),
+    margin,
+    72,
+    textWidth,
+    2,
+    112,
+    64,
+    "#f5f0e6",
+  );
+  ctx.strokeStyle = theme.line;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(margin, 420, textWidth, 900);
+  ctx.beginPath();
+  ctx.moveTo(margin, 800);
+  ctx.lineTo(base.width - margin, 800);
+  ctx.stroke();
+  drawCanvasBody(
+    ctx,
+    canvasBodyText(event),
+    margin + 34,
+    462,
+    textWidth - 68,
+    7,
+    46,
+    30,
+    theme.muted,
+  );
+  return base.canvas;
+}
+
+function createPosterCanvas(event, style) {
+  const base = createCanvasBase(style, event);
+  const renderers = {
+    poster: renderPosterStyle,
+    ink: renderInkStyle,
+    brief: renderBriefStyle,
+    exhibition: renderExhibitionStyle,
+    question: renderQuestionStyle,
+    grid: renderGridStyle,
+  };
+  return (renderers[style] || renderPosterStyle)(base, event);
 }
 
 function studioCard(event, style) {
-  const theme = posterTheme(style, event);
-  const caption = captionFor(event, style);
+  const definition = STUDIO_STYLE_MAP[style];
+  const caption = captionFor(event, definition.caption);
   const title = studioTitle(event, style);
   const preview = createPosterCanvas(event, style).toDataURL("image/png");
   return `
     <article class="poster-workbench">
       <header>
-        <h2>${theme.label}</h2>
-        <span>${theme.description}</span>
+        <h2>${definition.label}</h2>
+        <span>${definition.description}</span>
       </header>
       <img class="poster-image" src="${preview}" alt="${escapeHtml(title)}"
         title="右键或长按另存为图片">
@@ -594,8 +861,8 @@ function renderStudio() {
     </option>`
   ).join("");
   const event = studioEvents.find((row) => row.id === state.studioId);
-  $("#studioGrid").innerHTML = ["hot", "knowledge", "interaction"]
-    .map((style) => studioCard(event, style))
+  $("#studioGrid").innerHTML = STUDIO_STYLES
+    .map((style) => studioCard(event, style.id))
     .join("");
   $$("[data-copy-studio]", $("#studioGrid")).forEach((button) => {
     button.addEventListener("click", () => {
@@ -727,7 +994,7 @@ async function init() {
     switchView(requestedView);
   }
   const testImageStyle = initialParams.get("testImage");
-  if (["hot", "knowledge", "interaction"].includes(testImageStyle)) {
+  if (STUDIO_STYLES.some((style) => style.id === testImageStyle)) {
     setTimeout(() => {
       const event = state.events[0];
       if (!event) return;
