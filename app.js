@@ -110,6 +110,7 @@ function renderCategories() {
 
 function eventCard(event, index) {
   const color = eventColor(event);
+  const newsUrl = event.sources?.[0]?.url || "";
   const labels = (event.labels || []).slice(0, 3)
     .map((label) => `<span class="event-label ${label === "多源" ? "new" : ""}">${escapeHtml(label)}</span>`)
     .join("");
@@ -118,6 +119,7 @@ function eventCard(event, index) {
   const dots = Array.from({ length: sourceCount }, () => `<i class="source-dot"></i>`).join("");
   return `
     <article class="event-card" tabindex="0" data-event-id="${escapeHtml(event.id)}"
+      data-news-url="${escapeHtml(newsUrl)}"
       style="--event-color:${escapeHtml(color)}">
       <div>
         <div class="event-meta">
@@ -137,7 +139,7 @@ function eventCard(event, index) {
       <div class="event-score">
         <div class="score-ring" style="--score:${scorePercent(event)}"><b>${scorePercent(event)}</b></div>
         <span>可发布指数</span>
-        <span class="event-action">做贴图 →</span>
+        <button class="event-action" type="button" data-make-poster="${escapeHtml(event.id)}">做贴图 →</button>
       </div>
     </article>`;
 }
@@ -156,13 +158,28 @@ function renderEvents() {
   }
   list.innerHTML = events.map(eventCard).join("");
   $$(".event-card", list).forEach((card) => {
-    const open = () => openDrawer(card.dataset.eventId);
-    card.addEventListener("click", open);
+    const openNews = () => {
+      if (card.dataset.newsUrl) {
+        window.open(card.dataset.newsUrl, "_blank", "noopener,noreferrer");
+      } else {
+        openDrawer(card.dataset.eventId);
+      }
+    };
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("[data-make-poster]")) return;
+      openNews();
+    });
     card.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        open();
+        openNews();
       }
+    });
+  });
+  $$("[data-make-poster]", list).forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openStudioForEvent(button.dataset.makePoster);
     });
   });
 }
@@ -178,14 +195,15 @@ function renderSidebar() {
       <div class="lead-story">
         <h3>${escapeHtml(lead.title)}</h3>
         <p>${escapeHtml(lead.summary)}</p>
-        <button type="button" data-open-event="${escapeHtml(lead.id)}">查看贴图方案</button>
+        <button type="button" data-make-poster="${escapeHtml(lead.id)}">生成贴图</button>
       </div>`;
   }
   const shortRoot = $("#shortList");
   const picks = top.slice(0, 3);
   shortRoot.innerHTML = picks.length
     ? picks.map((event, index) => `
-        <div class="short-item" tabindex="0" data-open-event="${escapeHtml(event.id)}">
+        <div class="short-item" tabindex="0" data-open-event="${escapeHtml(event.id)}"
+          data-news-url="${escapeHtml(event.sources?.[0]?.url || "")}">
           <b>0${index + 1}</b>
           <span>${escapeHtml(event.title)}
             <small>${escapeHtml(event.category)} · ${escapeHtml(event.confidence)}</small>
@@ -193,13 +211,23 @@ function renderSidebar() {
         </div>`).join("")
     : '<div class="empty-state">暂无条目</div>';
   $$("[data-open-event]", document).forEach((node) => {
-    node.addEventListener("click", () => openDrawer(node.dataset.openEvent));
+    const openNews = () => {
+      if (node.dataset.newsUrl) {
+        window.open(node.dataset.newsUrl, "_blank", "noopener,noreferrer");
+      } else {
+        openDrawer(node.dataset.openEvent);
+      }
+    };
+    node.addEventListener("click", openNews);
     node.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        openDrawer(node.dataset.openEvent);
+        openNews();
       }
     });
+  });
+  $$("[data-make-poster]", leadRoot).forEach((button) => {
+    button.addEventListener("click", () => openStudioForEvent(button.dataset.makePoster));
   });
 }
 
@@ -279,10 +307,7 @@ function openDrawer(id) {
   $$("[data-go-studio]", $("#drawerBody")).forEach((button) => {
     button.addEventListener("click", () => {
       closeDrawer();
-      switchView("studio");
-      state.studioId = button.dataset.goStudio;
-      renderStudio();
-      $("#studioEventSelect").value = state.studioId;
+      openStudioForEvent(button.dataset.goStudio);
     });
   });
   $("#drawerBackdrop").hidden = false;
@@ -300,6 +325,23 @@ function closeDrawer() {
   document.body.style.overflow = "";
 }
 
+function openStudioForEvent(id) {
+  state.studioId = id;
+  switchView("studio");
+}
+
+function syncViewUrl() {
+  const url = new URL(window.location.href);
+  if (state.view === "studio") {
+    url.searchParams.set("view", "studio");
+    if (state.studioId) url.searchParams.set("event", state.studioId);
+  } else {
+    url.searchParams.delete("view");
+    url.searchParams.delete("event");
+  }
+  window.history.pushState({}, "", url);
+}
+
 function switchView(view) {
   state.view = view;
   $$(".nav-button").forEach((button) => {
@@ -308,6 +350,7 @@ function switchView(view) {
   $$(".view").forEach((section) => section.classList.remove("active"));
   $(`#${view}View`).classList.add("active");
   if (view === "studio") renderStudio();
+  syncViewUrl();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -655,6 +698,7 @@ function bindEvents() {
   $("#studioEventSelect").addEventListener("change", (event) => {
     state.studioId = event.target.value;
     renderStudio();
+    syncViewUrl();
     $("#studioEventSelect").value = state.studioId;
   });
   $("#closeDrawer").addEventListener("click", closeDrawer);
@@ -676,11 +720,13 @@ async function init() {
         请确认服务正在运行，或稍后点击右上角刷新。
       </div>`;
   }
-  const requestedView = new URLSearchParams(window.location.search).get("view");
+  const initialParams = new URLSearchParams(window.location.search);
+  const requestedView = initialParams.get("view");
+  state.studioId = initialParams.get("event") || "";
   if (["radar", "studio"].includes(requestedView)) {
     switchView(requestedView);
   }
-  const testImageStyle = new URLSearchParams(window.location.search).get("testImage");
+  const testImageStyle = initialParams.get("testImage");
   if (["hot", "knowledge", "interaction"].includes(testImageStyle)) {
     setTimeout(() => {
       const event = state.events[0];
