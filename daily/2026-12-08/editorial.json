@@ -1,0 +1,45 @@
+{
+  "generated_at": "2026-12-08T15:26:23.896887+00:00",
+  "title": "传统艺术，正在被重新观看",
+  "lead": "从玉器、百戏到数字艺术，今天的展览都在回答同一个问题：怎样让传统不只被陈列，还能被理解。",
+  "image_title": "今日书画新闻",
+  "events": [
+    {
+      "title": "世界玉文化展12月在长沙开展 集结1215件（组）玉器珍品",
+      "comment": "重点不只在于1215件文物，而在于怎样把不同文明的玉文化放进同一条观看线索。",
+      "sources": [
+        {
+          "name": "中国新闻网·文化",
+          "url": "https://www.chinanews.com.cn/cul/2026/12-08/10745048.shtml",
+          "published": "2026-12-08T11:00:02+00:00",
+          "authority": 17
+        }
+      ]
+    },
+    {
+      "title": "中国古代百戏文物展在国博展出",
+      "comment": "把文物还原成古人的生活现场，比罗列年代和数量更容易让普通观众进入。",
+      "sources": [
+        {
+          "name": "新华网·书画",
+          "url": "https://www.news.cn/shuhua/20261208/2c464edf36de4ba18baa5cab371b6269/c.html",
+          "published": "2026-12-08T02:00:00+00:00",
+          "authority": 20
+        }
+      ]
+    },
+    {
+      "title": "智感——中国美术家协会第二届数字艺术展览暨CAFAM数智艺术展2026初评结果",
+      "comment": "官方展览开始接纳数字媒介，传统书画接下来要回答的是：笔墨如何进入当代视觉。",
+      "sources": [
+        {
+          "name": "中国美术家协会",
+          "url": "https://www.caanet.org.cn/articles/智感-中国美术家协会第二届数字艺术展览暨cafam数智艺术展2026初评结果",
+          "published": "2026-12-07T16:00:00+00:00",
+          "authority": 20
+        }
+      ]
+    }
+  ],
+  "image": "/Users/guoweibo/Documents/Codex/2026-12-08/new-chat/outputs/shuhua-radar/daily/2026-12-08/01-editorial.png"
+}

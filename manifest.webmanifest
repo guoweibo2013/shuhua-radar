@@ -1,0 +1,17 @@
+{
+  "name": "墨讯 · 书画热点雷达",
+  "short_name": "墨讯",
+  "description": "自动聚合书画界公开新闻并生成贴图文案。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f1eadc",
+  "theme_color": "#f1eadc",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

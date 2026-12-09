@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1eadc">
+  <meta name="description" content="独立运行的书画界新闻雷达，自动抓取公开来源并生成贴图文案。">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>墨讯 · 书画热点雷达</title>
+</head>
+<body>
+  <div class="paper-grain" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="返回总览">
+      <span class="brand-seal">墨</span>
+      <span>
+        <strong>墨讯</strong>
+        <small>书画热点雷达</small>
+      </span>
+    </a>
+    <nav class="topnav" aria-label="主要栏目">
+      <button class="nav-button active" type="button" data-view="radar">热点总览</button>
+      <button class="nav-button" type="button" data-view="studio">贴图工坊</button>
+      <button class="nav-button" type="button" data-view="sources">来源观测</button>
+    </nav>
+    <div class="live-state">
+      <span class="live-dot" id="liveDot"></span>
+      <span id="liveText">正在唤醒</span>
+      <button class="icon-button" id="refreshButton" type="button" title="立即刷新" aria-label="立即刷新">
+        ↻
+      </button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <section id="radarView" class="view active">
+      <div class="masthead">
+        <div class="masthead-copy">
+          <span class="eyebrow">独立书画资讯站 · 不与国内时事简报混用</span>
+          <h1>今日书画，<br><em>先看值得发的。</em></h1>
+          <p>聚合新华网、中央媒体、中国美协、故宫与国博等公开来源。按事件去重，保留原文，自动整理成可发布的贴图草案。</p>
+          <div class="masthead-meta">
+            <span id="dateText">2026年12月8日</span>
+            <span>自动刷新 15 分钟</span>
+            <span>发布前需核对原文</span>
+          </div>
+        </div>
+        <div class="hero-stats" aria-label="数据概览">
+          <div class="hero-stat">
+            <b id="statEvents">—</b>
+            <span>事件</span>
+          </div>
+          <div class="hero-stat">
+            <b id="statSources">—</b>
+            <span>来源在线</span>
+          </div>
+          <div class="hero-stat accent">
+            <b id="statDrafts">—</b>
+            <span>可发贴图</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="radar-tools">
+        <div class="search-wrap">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="搜索展览、画家、博物馆、拍卖…">
+        </div>
+        <div class="range-group" role="group" aria-label="时间范围">
+          <button class="range-button active" type="button" data-hours="24">24小时</button>
+          <button class="range-button" type="button" data-hours="72">3天</button>
+          <button class="range-button" type="button" data-hours="168">7天</button>
+        </div>
+        <a class="plain-button" href="digest.md" download>下载简报</a>
+        <button class="plain-button" id="clearFilter" type="button">清空筛选</button>
+      </div>
+
+      <div class="category-strip" id="categoryStrip" aria-label="内容分类"></div>
+
+      <div class="radar-grid">
+        <section class="news-column">
+          <div class="section-title">
+            <div>
+              <span>HOT RADAR</span>
+              <h2>热点事件</h2>
+            </div>
+            <p id="resultCount">正在读取公开来源</p>
+          </div>
+          <div id="eventList" class="event-list">
+            <div class="skeleton-stack" aria-label="正在加载">
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side-column">
+          <section class="side-panel lead-panel">
+            <div class="side-kicker">今日头条</div>
+            <div id="leadStory"></div>
+          </section>
+          <section class="side-panel">
+            <div class="side-heading">
+              <span>今日三条</span>
+              <small>按可发布价值排序</small>
+            </div>
+            <div id="shortList" class="short-list"></div>
+          </section>
+          <section class="side-panel rhythm-panel">
+            <div class="side-heading">
+              <span>发布节奏</span>
+              <small>从热点到贴图</small>
+            </div>
+            <ol class="rhythm-list">
+              <li><b>当天</b><span>发快讯，交代发生了什么</span></li>
+              <li><b>次日</b><span>补背景，解释为什么值得看</span></li>
+              <li><b>三天内</b><span>做壁纸、知识卡或互动题</span></li>
+            </ol>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section id="studioView" class="view">
+      <div class="studio-head">
+        <div>
+          <span class="eyebrow">IMAGE-TEXT STUDIO</span>
+          <h1>把新闻压成一张贴图</h1>
+          <p>同一事件自动拆成快讯卡、知识卡、互动卡。文案可以直接复制，竖图可以下载成 1080 × 1440 PNG。</p>
+        </div>
+        <div class="studio-tip">
+          <b>使用建议</b>
+          <span>先选有图片价值的事件，再根据账号语气修改标题和结尾提问。</span>
+        </div>
+      </div>
+      <div class="studio-filter">
+        <span>选择事件</span>
+        <select id="studioEventSelect" aria-label="选择贴图事件"></select>
+      </div>
+      <div id="studioGrid" class="studio-grid"></div>
+    </section>
+
+    <section id="sourcesView" class="view">
+      <div class="source-head">
+        <div>
+          <span class="eyebrow">SOURCE WATCH</span>
+          <h1>来源观测</h1>
+          <p>每个来源独立扫描。某个站点失败时，其余来源仍会继续工作，页面会明确标记覆盖不完整。</p>
+        </div>
+        <div class="source-note">
+          <b>编辑原则</b>
+          <span>官方直源优先；多家报道按独立域名计数；自动摘要不能代替原文核验。</span>
+        </div>
+      </div>
+      <div id="sourceTable" class="source-table"></div>
+      <section class="method-card">
+        <h2>排序与转化逻辑</h2>
+        <div class="method-grid">
+          <div><b>01 新鲜度</b><span>刚发生的事件优先，超过十天的条目自动退出。</span></div>
+          <div><b>02 来源等级</b><span>新华网、博物馆、协会等直源优先级更高。</span></div>
+          <div><b>03 独立印证</b><span>不同域名共同报道时提升事件可信度标记。</span></div>
+          <div><b>04 贴图价值</b><span>展讯、技法、名家和文博内容优先进入工坊。</span></div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="detailDrawer" aria-hidden="true" aria-labelledby="drawerTitle">
+    <div class="drawer-header">
+      <span class="drawer-label">事件详情与贴图</span>
+      <button class="close-button" id="closeDrawer" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <footer class="site-footer">
+    <span>墨讯 · 独立书画热点雷达</span>
+    <span>公开来源聚合 · 不复制完整稿件 · 图片仅使用程序生成版式</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

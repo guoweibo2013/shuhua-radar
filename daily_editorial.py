@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Create the daily calligraphy-and-painting editorial card and save it to Notes."""
+
+from __future__ import annotations
+
+import argparse
+import colorsys
+import html
+import json
+import os
+import plistlib
+import re
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+import collector
+
+
+ROOT = Path(__file__).resolve().parent
+DAILY_ROOT = ROOT / "daily"
+WEEKDAYS = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
+
+
+def esc(value: str) -> str:
+    return html.escape(value, quote=True)
+
+
+def short_event_label(title: str) -> str:
+    mappings = (
+        ("世界玉文化展", "世界玉文化展"),
+        ("百戏文物展", "国博百戏文物展"),
+        ("大馆带小馆", "“大馆带小馆”"),
+        ("数字艺术展览", "数字艺术展初评"),
+        ("民族美术作品展览", "民族美术作品展"),
+        ("兵马俑", "兵马俑赴澳特展"),
+        ("莫奈", "莫奈百年展"),
+        ("北京文博创意设计大赛", "文博创意设计大赛"),
+    )
+    for keyword, label in mappings:
+        if keyword in title:
+            return label
+    cleaned = re.split(r"[：:｜|，,]", title)[0]
+    return collector.trim_text(cleaned, 16)
+
+
+def editorial_comment(event: dict) -> str:
+    title = event.get("title", "")
+    if "玉文化" in title:
+        return "重点不只在于1215件文物，而在于怎样把不同文明的玉文化放进同一条观看线索。"
+    if "百戏" in title:
+        return "把文物还原成古人的生活现场，比罗列年代和数量更容易让普通观众进入。"
+    if "数字艺术" in title:
+        return "官方展览开始接纳数字媒介，传统书画接下来要回答的是：笔墨如何进入当代视觉。"
+    if "大馆带小馆" in title:
+        return "资源下沉比一次大展更重要，小馆有没有持续生产内容，才是长期变量。"
+    if "民族美术" in title:
+        return "地方题材真正的价值，不是“民族风”，而是能否形成当代的视觉语言。"
+    if "莫奈" in title:
+        return "经典艺术家的传播，不靠堆作品，而靠一条能让人理解其变化的叙事线。"
+    if "文博创意设计" in title:
+        return "文创的核心不是把文物缩小复制，而是把观看方式重新设计一遍。"
+    if event.get("category") == "展讯":
+        return "展览的传播价值，不只在“有什么”，更在它是否提供了一种理解传统的入口。"
+    if event.get("category") == "市场":
+        return "价格能反映市场情绪，却不能替代对作品本身和艺术史位置的判断。"
+    if event.get("category") in ("文博", "技法"):
+        return "传统内容正在从被展示，转向被解释、被体验，也更需要编辑视角。"
+    return "真正值得发的，不是新闻本身，而是它能否给读者一个观察书画的新角度。"
+
+
+def news_fact(event: dict) -> str:
+    title = event.get("title", "")
+    summary = event.get("summary", "")
+    if "世界玉文化展" in title:
+        return "“地球之灵”展汇集国内外重要考古遗址出土的1215件（组）玉器，呈现不同地域玉文化的面貌与交流。"
+    if "百戏文物展" in title:
+        return "“万方同乐”展分四个单元，以一百余件（套）文物呈现杂技、乐舞等古代百戏的表演形态与文化内涵。"
+    if "数字艺术展览" in title:
+        return "第二届数字艺术展暨CAFAM数智艺术展公布2026初评结果，关注数字艺术与数智媒介创作。"
+    if "大馆带小馆" in title:
+        return "四川中小博物馆精品文物集中亮相，以“大馆带小馆”的方式推动馆际资源协作。"
+    if "民族美术作品展览" in title:
+        return "第七届民族美术作品展览在内蒙古美术馆开幕，集中呈现民族题材美术创作。"
+    if "莫奈" in title:
+        return "巴黎橘园美术馆举办“莫奈：描绘时间”展，以近40幅画作回看莫奈的创作变化。"
+    return collector.trim_text(summary, 62)
+
+
+def choose_events(snapshot: dict) -> list[dict]:
+    events = [
+        event
+        for event in snapshot.get("events", [])
+        if event.get("published") and event.get("category") in ("展讯", "文博", "技法", "艺术家", "跨界")
+    ]
+    if len(events) < 3:
+        events = snapshot.get("events", [])
+    chosen: list[dict] = []
+    topic_keys: set[str] = set()
+
+    def topic_key(event: dict) -> str:
+        title = event.get("title", "")
+        if "玉" in title:
+            return "玉器"
+        if "百戏" in title:
+            return "百戏"
+        if "数字" in title or "科技" in title:
+            return "数字"
+        if "大馆带小馆" in title:
+            return "小馆"
+        if "民族美术" in title:
+            return "民族美术"
+        if "莫奈" in title:
+            return "莫奈"
+        if event.get("category") == "文博":
+            return "文博"
+        if event.get("category") == "展讯":
+            return "展览"
+        return event.get("category", "观察")
+
+    for event in events:
+        key = topic_key(event)
+        if key in topic_keys:
+            continue
+        chosen.append(event)
+        topic_keys.add(key)
+        if len(chosen) == 2:
+            break
+
+    for keyword in ("数字艺术", "科技", "文创", "青年", "大馆带小馆"):
+        for event in events:
+            if event in chosen:
+                continue
+            if keyword in event.get("title", ""):
+                chosen.append(event)
+                break
+        if len(chosen) >= 3:
+            break
+    if len(chosen) < 3:
+        for event in events:
+            if event not in chosen:
+                chosen.append(event)
+            if len(chosen) == 3:
+                break
+    return chosen[:3]
+
+
+def headline_for(events: list[dict]) -> tuple[str, str]:
+    joined = " ".join(event.get("title", "") for event in events)
+    if any(word in joined for word in ("文物", "玉", "百戏", "数字艺术")):
+        return (
+            "传统艺术，\n正在被重新观看",
+            "从玉器、百戏到数字艺术，今天的展览都在回答同一个问题：怎样让传统不只被陈列，还能被理解。",
+        )
+    if any(word in joined for word in ("青年", "民族", "地方")):
+        return (
+            "今天书画圈，\n更该看新人",
+            "展览数量不是重点。真正值得追的是，新语言有没有出现，地方经验有没有被看见。",
+        )
+    return (
+        "今天的书画圈，\n值得看什么",
+        "跳出展讯本身，找到可被解释、可被讨论、也能转化为贴图内容的那个变化。",
+    )
+
+
+def wrap_by_pixels(draw: ImageDraw.ImageDraw, text: str, font, width: int, max_lines: int) -> list[str]:
+    return collector.wrap_pixels(draw, text, font, width, max_lines)
+
+
+def editorial_font(size: int, style: str = "regular"):
+    indexes = {"black": 0, "bold": 1, "light": 3, "regular": 6}
+    path = Path("/System/Library/Fonts/Supplemental/Songti.ttc")
+    if path.exists():
+        return ImageFont.truetype(str(path), size=size, index=indexes.get(style, 6))
+    return collector.load_font(size, bold=style in ("black", "bold"))
+
+
+def daily_background(generated_at: datetime) -> tuple[int, int, int]:
+    ordinal = generated_at.date().toordinal()
+    hue = (ordinal * 137.508) % 360
+    saturation = 0.20 + ((ordinal // 7) % 4) * 0.012
+    lightness = 0.885 + (ordinal % 3) * 0.012
+    red, green, blue = colorsys.hls_to_rgb(hue / 360, lightness, saturation)
+    return tuple(round(value * 255) for value in (red, green, blue))
+
+
+def render_editorial(
+    generated_at: datetime,
+    events: list[dict],
+    output: Path,
+) -> Path:
+    width, height = 1080, 1440
+    image = Image.new("RGB", (width, height), daily_background(generated_at))
+    layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+
+    ink = (31, 29, 26, 255)
+    muted = (95, 84, 70, 255)
+    red = (146, 43, 34, 255)
+    hairline = (145, 128, 105, 95)
+
+    headline_font = editorial_font(122, "black")
+    section_head = editorial_font(60, "bold")
+    section_body = editorial_font(42, "regular")
+
+    draw.rectangle((44, 76, 51, 231), fill=red)
+    draw.text((76, 68), "今日书画新闻", font=headline_font, fill=ink)
+    draw.line((76, 254, 1004, 254), fill=(31, 29, 26, 180), width=2)
+
+    y = 302
+    for index, event in enumerate(events[:3]):
+        for line_text in wrap_by_pixels(draw, short_event_label(event["title"]), section_head, 928, 1):
+            draw.text((76, y), line_text, font=section_head, fill=ink)
+        y += 73
+        for line_text in wrap_by_pixels(draw, news_fact(event), section_body, 928, 3):
+            draw.text((76, y), line_text, font=section_body, fill=muted)
+            y += 57
+        if index < 2:
+            separator_y = y + 24
+            draw.line(
+                (76, separator_y, 1004 if index == 0 else 880, separator_y),
+                fill=(31, 29, 26, 180) if index == 0 else hairline,
+                width=2 if index == 0 else 1,
+            )
+            y = separator_y + 60
+
+    image = Image.alpha_composite(image.convert("RGBA"), layer)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    image.convert("RGB").save(output, "PNG", optimize=True)
+    return output
+
+
+NOTE_APPLESCRIPT = """
+on run argv
+  set noteName to item 1 of argv
+  set notePrefix to item 2 of argv
+  set noteHtml to item 3 of argv
+  set imagePath to item 4 of argv
+  set imageFile to POSIX file imagePath as alias
+  tell application "Notes"
+    tell account "iCloud"
+      if not (exists folder "书画贴图日更") then
+        make new folder at it with properties {name:"书画贴图日更"}
+      end if
+      set targetFolder to folder "书画贴图日更"
+      set oldNotes to every note of targetFolder whose name starts with notePrefix
+      repeat with oldNote in oldNotes
+        delete oldNote
+      end repeat
+      set newNote to make new note at targetFolder with properties {name:noteName, body:noteHtml}
+      tell newNote
+        make new attachment with data imageFile
+      end tell
+      activate
+      return id of newNote
+    end tell
+  end tell
+end run
+"""
+
+
+def note_html(events: list[dict]) -> str:
+    rows = "".join(
+        f"<p><b>{esc(short_event_label(event['title']))}</b><br>{esc(news_fact(event))}</p>"
+        for event in events[:3]
+    )
+    return (
+        "<p><b>今日书画新闻</b></p>"
+        f"{rows}"
+        "<p>#书画艺术 #看展 #东方美学 #传统文化</p>"
+    )
+
+
+def write_note(name: str, prefix: str, body: str, image_path: Path) -> str:
+    result = subprocess.run(
+        [
+            "/usr/bin/osascript",
+            "-e",
+            NOTE_APPLESCRIPT,
+            "--",
+            name,
+            prefix,
+            body,
+            str(image_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
+    return result.stdout.strip()
+
+
+def install_schedule(script_path: Path, run_time: str) -> Path:
+    hour, minute = (int(part) for part in run_time.split(":", 1))
+    start_minutes = hour * 60 + minute
+    retry_times = [
+        {
+            "Hour": ((start_minutes + offset) // 60) % 24,
+            "Minute": (start_minutes + offset) % 60,
+        }
+        for offset in (0, 30, 60, 90, 120, 180, 300, 420, 600)
+    ]
+    label = "com.guoweibo.shuhua-radar.daily-notes"
+    plist_path = (
+        Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
+    )
+    plist_path.parent.mkdir(parents=True, exist_ok=True)
+    log_dir = DAILY_ROOT / ".logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "Label": label,
+        "ProgramArguments": [
+            sys.executable,
+            str(script_path),
+            "--once-per-day",
+        ],
+        "WorkingDirectory": str(ROOT),
+        "StartCalendarInterval": retry_times,
+        "ProcessType": "Interactive",
+        "StandardOutPath": str(log_dir / "daily-notes.out.log"),
+        "StandardErrorPath": str(log_dir / "daily-notes.err.log"),
+        "EnvironmentVariables": {
+            "PATH": (
+                f"{Path.home() / '.local' / 'bin'}:/usr/local/bin:"
+                "/usr/bin:/bin:/usr/sbin:/sbin"
+            ),
+            "PYTHONUNBUFFERED": "1",
+        },
+    }
+    plist_path.write_bytes(plistlib.dumps(payload))
+    domain = f"gui/{os.getuid()}"
+    subprocess.run(
+        ["launchctl", "bootout", domain, str(plist_path)],
+        capture_output=True,
+    )
+    result = subprocess.run(
+        ["launchctl", "bootstrap", domain, str(plist_path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
+    return plist_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="生成书画日评贴图并写入备忘录")
+    parser.add_argument("--no-notes", action="store_true")
+    parser.add_argument("--force-refresh", action="store_true")
+    parser.add_argument("--install-schedule", action="store_true")
+    parser.add_argument("--once-per-day", action="store_true")
+    parser.add_argument("--run-time", default="08:00")
+    args = parser.parse_args()
+
+    script_path = Path(__file__).resolve()
+    if args.install_schedule:
+        plist = install_schedule(script_path, args.run_time)
+        print(f"scheduled: {plist}")
+        return
+
+    generated_at = collector.now_cn()
+    day_dir = DAILY_ROOT / generated_at.strftime("%Y-%m-%d")
+    completion_marker = day_dir / ".complete"
+    if args.once_per_day and completion_marker.exists():
+        print(f"already completed for {generated_at.strftime('%Y-%m-%d')}")
+        return
+
+    if args.force_refresh:
+        snapshot = collector.collect_snapshot(force=True)
+    else:
+        snapshot = collector.collect_snapshot(force=False)
+    events = choose_events(snapshot)
+    if len(events) < 3:
+        raise RuntimeError("今日可用的书画事件不足三条")
+    title, lead = headline_for(events)
+    image_path = render_editorial(
+        generated_at,
+        events,
+        day_dir / "01-editorial.png",
+    )
+    metadata = {
+        "generated_at": collector.iso(generated_at),
+        "title": title.replace("\n", ""),
+        "lead": lead,
+        "image_title": "今日书画新闻",
+        "events": [
+            {
+                "title": event["title"],
+                "comment": editorial_comment(event),
+                "sources": event.get("sources", []),
+            }
+            for event in events
+        ],
+        "image": str(image_path),
+    }
+    collector.write_json(day_dir / "editorial.json", metadata)
+    print(f"image: {image_path}")
+    if not args.no_notes:
+        note_prefix = f"{generated_at.month}月{generated_at.day}日书画"
+        note_name = f"{note_prefix}新闻"
+        note_id = write_note(
+            note_name,
+            note_prefix,
+            note_html(events),
+            image_path,
+        )
+        print(f"note: {note_id}")
+        print(f"folder: 书画贴图日更 / {note_name}")
+        if args.once_per_day:
+            completion_marker.write_text(
+                collector.iso(collector.now_cn()),
+                encoding="utf-8",
+            )
+
+
+if __name__ == "__main__":
+    main()
