@@ -206,7 +206,7 @@ function renderSidebar() {
 function renderStats() {
   const snapshotStats = state.data?.stats || {};
   $("#statEvents").textContent = snapshotStats.events ?? state.events.length;
-  $("#statSources").textContent = `${snapshotStats.sources_ok ?? 0}/${snapshotStats.sources_total ?? 0}`;
+  $("#statNew").textContent = snapshotStats.new_events ?? 0;
   $("#statDrafts").textContent = Math.min(state.events.length, 12);
   const generated = state.data?.generated_at;
   $("#liveText").textContent = generated
@@ -221,27 +221,6 @@ function renderStats() {
     day: "numeric",
     weekday: "long",
   }).format(new Date());
-}
-
-function renderSources() {
-  const rows = state.data?.source_status || [];
-  const table = $("#sourceTable");
-  if (!rows.length) {
-    table.innerHTML = '<div class="empty-state">还没有来源扫描结果。</div>';
-    return;
-  }
-  table.innerHTML = `
-    <div class="source-row header">
-      <span>状态</span><span>来源</span><span>条目</span><span>检查时间</span><span>说明</span>
-    </div>
-    ${rows.map((row) => `
-      <div class="source-row">
-        <span class="source-status ${row.ok ? "" : "failed"}">${row.ok ? "在线" : "失败"}</span>
-        <a href="${escapeHtml(row.url)}" target="_blank" rel="noopener">${escapeHtml(row.name)}</a>
-        <span>${Number(row.count || 0)} 条</span>
-        <span>${escapeHtml(cnDate(row.checked_at, true))}</span>
-        <span class="source-message">${escapeHtml(row.message)}</span>
-      </div>`).join("")}`;
 }
 
 function captionFor(event, style = "hot") {
@@ -336,7 +315,6 @@ function switchView(view) {
   $$(".view").forEach((section) => section.classList.remove("active"));
   $(`#${view}View`).classList.add("active");
   if (view === "studio") renderStudio();
-  if (view === "sources") renderSources();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -674,7 +652,6 @@ async function fetchNews(forceUi = false) {
       renderStats();
       renderCategories();
       applyFilters();
-      renderSources();
       if (state.view === "studio") renderStudio();
       return data;
     } catch (error) {
@@ -774,7 +751,7 @@ async function init() {
       </div>`;
   }
   const requestedView = new URLSearchParams(window.location.search).get("view");
-  if (["radar", "studio", "sources"].includes(requestedView)) {
+  if (["radar", "studio"].includes(requestedView)) {
     switchView(requestedView);
   }
   const testImageStyle = new URLSearchParams(window.location.search).get("testImage");

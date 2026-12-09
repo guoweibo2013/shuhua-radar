@@ -23,7 +23,6 @@
     <nav class="topnav" aria-label="主要栏目">
       <button class="nav-button active" type="button" data-view="radar">热点总览</button>
       <button class="nav-button" type="button" data-view="studio">贴图工坊</button>
-      <button class="nav-button" type="button" data-view="sources">来源观测</button>
     </nav>
     <div class="live-state">
       <span class="live-dot" id="liveDot"></span>
@@ -53,8 +52,8 @@
             <span>事件</span>
           </div>
           <div class="hero-stat">
-            <b id="statSources">—</b>
-            <span>来源在线</span>
+            <b id="statNew">—</b>
+            <span>今日新增</span>
           </div>
           <div class="hero-stat accent">
             <b id="statDrafts">—</b>
@@ -143,29 +142,6 @@
       <div id="studioGrid" class="studio-grid"></div>
     </section>
 
-    <section id="sourcesView" class="view">
-      <div class="source-head">
-        <div>
-          <span class="eyebrow">SOURCE WATCH</span>
-          <h1>来源观测</h1>
-          <p>每个来源独立扫描。某个站点失败时，其余来源仍会继续工作，页面会明确标记覆盖不完整。</p>
-        </div>
-        <div class="source-note">
-          <b>编辑原则</b>
-          <span>官方直源优先；多家报道按独立域名计数；自动摘要不能代替原文核验。</span>
-        </div>
-      </div>
-      <div id="sourceTable" class="source-table"></div>
-      <section class="method-card">
-        <h2>排序与转化逻辑</h2>
-        <div class="method-grid">
-          <div><b>01 新鲜度</b><span>刚发生的事件优先，超过十天的条目自动退出。</span></div>
-          <div><b>02 来源等级</b><span>新华网、博物馆、协会等直源优先级更高。</span></div>
-          <div><b>03 独立印证</b><span>不同域名共同报道时提升事件可信度标记。</span></div>
-          <div><b>04 贴图价值</b><span>展讯、技法、名家和文博内容优先进入工坊。</span></div>
-        </div>
-      </section>
-    </section>
   </main>
 
   <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
