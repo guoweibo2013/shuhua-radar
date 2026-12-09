@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T02:16:26.880284+00:00",
+  "generated_at": "2026-12-09T02:19:30.816352+00:00",
   "title": "传统艺术，正在被重新观看",
   "lead": "从玉器、百戏到数字艺术，今天的展览都在回答同一个问题：怎样让传统不只被陈列，还能被理解。",
   "image_title": "今日书画新闻",
@@ -23,19 +23,13 @@
       ]
     },
     {
-      "title": "国家艺术基金青年艺术创作人才资助项目成果展示——谭文选",
-      "comment": "真正值得发的，不是新闻本身，而是它能否给读者一个观察书画的新角度。",
+      "title": "第七届民族美术作品展览在呼和浩特开幕",
+      "comment": "地方题材真正的价值，不是“民族风”，而是能否形成当代的视觉语言。",
       "sources": [
         {
-          "name": "国家艺术基金",
-          "url": "https://www.cnaf.cn/fund_project_detail/6226.html",
+          "name": "中国美术家协会",
+          "url": "https://www.caanet.org.cn/ac/news/%E7%AC%AC%E4%B8%83%E5%B1%8A%E6%B0%91%E6%97%8F%E7%BE%8E%E6%9C%AF%E4%BD%9C%E5%93%81%E5%B1%95%E8%A7%88%E5%9C%A8%E5%91%BC%E5%92%8C%E6%B5%A9%E7%89%B9%E5%BC%80%E5%B9%95",
           "published": "2026-12-08T02:00:00+00:00",
-          "authority": 20
-        },
-        {
-          "name": "国家艺术基金",
-          "url": "https://www.cnaf.cn/fund_project_detail/6224.html",
-          "published": "2026-12-07T02:00:00+00:00",
           "authority": 20
         }
       ]
@@ -53,5 +47,5 @@
       ]
     }
   ],
-  "image": "/Users/guoweibo/Documents/Codex/2026-12-08/new-chat/outputs/shuhua-radar/daily/2026-12-09/01-editorial.png"
+  "image": "/Users/guoweibo/Library/Application Support/ShuhuaRadar/daily/2026-12-09/01-editorial.png"
 }
