@@ -251,7 +251,6 @@ function openDrawer(id) {
         <div class="detail-caption">${escapeHtml(captions.hot || "")}</div>
         <div class="drawer-actions">
           <button type="button" class="primary" data-copy="${escapeHtml(captions.hot || "")}">复制快讯版</button>
-          <button type="button" data-generate-image="${escapeHtml(event.id)}" data-image-style="hot">生成图片</button>
           <button type="button" data-go-studio="${escapeHtml(event.id)}">进入贴图工坊</button>
         </div>
         <h2>来源原文</h2>
@@ -276,12 +275,6 @@ function openDrawer(id) {
     </div>`;
   $$("[data-copy]", $("#drawerBody")).forEach((button) => {
     button.addEventListener("click", () => copyText(button.dataset.copy));
-  });
-  $$("[data-generate-image]", $("#drawerBody")).forEach((button) => {
-    button.addEventListener("click", () => {
-      const target = state.events.find((row) => row.id === button.dataset.generateImage);
-      if (target) downloadGeneratedImage(target, button.dataset.imageStyle, button);
-    });
   });
   $$("[data-go-studio]", $("#drawerBody")).forEach((button) => {
     button.addEventListener("click", () => {
@@ -480,7 +473,7 @@ function createPosterCanvas(event, style) {
     ctx,
     title,
     textWidth,
-    style === "interaction" ? 3 : 3,
+    style === "interaction" ? 3 : 1,
     style === "interaction" ? 132 : 152,
     76,
     700,
@@ -519,86 +512,25 @@ function createPosterCanvas(event, style) {
   return canvas;
 }
 
-async function canvasToPngBlob(canvas) {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("图片生成失败"));
-    }, "image/png");
-  });
-}
-
-function safeFilePart(value) {
-  return String(value || "").replace(/[\\/:*?"<>|\\s]+/g, "-").slice(0, 40);
-}
-
-async function downloadGeneratedImage(event, style, button) {
-  const originalText = button?.textContent;
-  if (button) {
-    button.disabled = true;
-    button.textContent = "生成中…";
-  }
-  try {
-    const canvas = createPosterCanvas(event, style || "hot");
-    const blob = await canvasToPngBlob(canvas);
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    const date = eventDateParts(event.published || state.data?.generated_at);
-    anchor.href = url;
-    anchor.download = [
-      "书画贴图",
-      `${date.year}${date.month}${date.day}`,
-      safeFilePart(event.category),
-      safeFilePart(style),
-    ].join("-") + ".png";
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    toast("已生成 1080×1440 PNG");
-  } catch (error) {
-    console.error(error);
-    toast("图片生成失败，请换一个浏览器再试");
-  } finally {
-    if (button) {
-      button.disabled = false;
-      button.textContent = originalText;
-    }
-  }
-}
-
 function studioCard(event, style) {
   const theme = posterTheme(style, event);
   const caption = captionFor(event, style);
   const title = studioTitle(event, style);
-  const source = event.sources?.[0]?.name || "公开来源";
+  const preview = createPosterCanvas(event, style).toDataURL("image/png");
   return `
     <article class="poster-workbench">
       <header>
         <h2>${theme.label}</h2>
         <span>${theme.description}</span>
       </header>
-      <div class="poster-preview ${style}" style="
-        --poster-bg:${theme.bg};
-        --poster-ink:${theme.ink};
-        --poster-muted:${theme.muted};
-        --poster-accent:${theme.accent};
-        --poster-line:${theme.line};">
-        <div class="poster-brand"><span>书画热点雷达</span><i>书</i></div>
-        <span class="poster-kicker">${escapeHtml(event.category)} · ${escapeHtml(cnDate(event.published))}</span>
-        <h3>${escapeHtml(title)}</h3>
-        <p>${escapeHtml(style === "interaction" ? event.content?.question : event.summary)}</p>
-        <footer><span>${escapeHtml(source)}</span><span>发布前核对原文</span></footer>
-      </div>
+      <img class="poster-image" src="${preview}" alt="${escapeHtml(title)}"
+        title="右键或长按另存为图片">
       <div class="poster-copy">
         <label>发布文案</label>
         <textarea data-caption="${escapeHtml(event.id)}-${style}">${escapeHtml(caption)}</textarea>
       </div>
       <div class="poster-actions">
         <button type="button" class="primary" data-copy-studio="${escapeHtml(event.id)}-${style}">复制文案</button>
-        <button type="button" data-generate-image="${escapeHtml(event.id)}" data-image-style="${escapeHtml(style)}">
-          生成图片
-        </button>
       </div>
     </article>`;
 }
@@ -626,12 +558,6 @@ function renderStudio() {
     button.addEventListener("click", () => {
       const area = $(`textarea[data-caption="${CSS.escape(button.dataset.copyStudio)}"]`);
       copyText(area?.value || "");
-    });
-  });
-  $$("[data-generate-image]", $("#studioGrid")).forEach((button) => {
-    button.addEventListener("click", () => {
-      const target = state.events.find((row) => row.id === button.dataset.generateImage);
-      if (target) downloadGeneratedImage(target, button.dataset.imageStyle, button);
     });
   });
 }
