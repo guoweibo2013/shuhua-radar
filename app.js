@@ -248,11 +248,6 @@ function captionFor(event, style = "hot") {
   return event.content?.captions?.[style] || "";
 }
 
-function downloadUrl(event, style) {
-  if (state.staticMode) return `cards/${encodeURIComponent(event.id)}-${style}.png`;
-  return `/api/card/${encodeURIComponent(event.id)}.${style}.png`;
-}
-
 function openDrawer(id) {
   const event = state.events.find((row) => row.id === id);
   if (!event) return;
@@ -277,9 +272,7 @@ function openDrawer(id) {
         <div class="detail-caption">${escapeHtml(captions.hot || "")}</div>
         <div class="drawer-actions">
           <button type="button" class="primary" data-copy="${escapeHtml(captions.hot || "")}">复制快讯版</button>
-          <a class="poster-action-link" href="${downloadUrl(event, "hot")}" download>
-            <button type="button" style="width:100%">下载竖图</button>
-          </a>
+          <button type="button" data-generate-image="${escapeHtml(event.id)}" data-image-style="hot">生成图片</button>
           <button type="button" data-go-studio="${escapeHtml(event.id)}">进入贴图工坊</button>
         </div>
         <h2>来源原文</h2>
@@ -304,6 +297,12 @@ function openDrawer(id) {
     </div>`;
   $$("[data-copy]", $("#drawerBody")).forEach((button) => {
     button.addEventListener("click", () => copyText(button.dataset.copy));
+  });
+  $$("[data-generate-image]", $("#drawerBody")).forEach((button) => {
+    button.addEventListener("click", () => {
+      const target = state.events.find((row) => row.id === button.dataset.generateImage);
+      if (target) downloadGeneratedImage(target, button.dataset.imageStyle, button);
+    });
   });
   $$("[data-go-studio]", $("#drawerBody")).forEach((button) => {
     button.addEventListener("click", () => {
@@ -364,44 +363,236 @@ function toast(message) {
   toast.timer = setTimeout(() => node.classList.remove("show"), 2200);
 }
 
-function posterTheme(style) {
+function eventDateParts(value) {
+  const date = new Date(value || Date.now());
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
+}
+
+function eventHue(event) {
+  const parts = eventDateParts(event.published || state.data?.generated_at);
+  const ordinal = Math.floor(Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+  ) / 86400000);
+  return (ordinal * 137.508) % 360;
+}
+
+function posterTheme(style, event) {
+  const hue = Number.isFinite(eventHue(event)) ? eventHue(event) : 35;
   if (style === "knowledge") {
     return {
       label: "知识卡",
       description: "适合收藏和二次解释",
-      bg: "#edf2eb",
+      bg: `hsl(${hue}, 22%, 95%)`,
       ink: "#1d3027",
       muted: "#5b6d61",
       accent: "#2e6951",
-      line: "rgba(46,105,81,.2)",
+      line: `hsla(${hue}, 22%, 28%, .22)`,
     };
   }
   if (style === "interaction") {
     return {
       label: "互动卡",
       description: "适合评论区讨论",
-      bg: "#20211f",
+      bg: `hsl(${hue}, 24%, 18%)`,
       ink: "#f2eadb",
       muted: "#aaa394",
       accent: "#d16b52",
-      line: "rgba(242,234,219,.16)",
+      line: "rgba(242,234,219,.18)",
     };
   }
   return {
     label: "快讯卡",
     description: "适合抢先发布热点",
-    bg: "#f3ecdf",
+    bg: `hsl(${hue}, 22%, 91%)`,
     ink: "#26221e",
     muted: "#6e6255",
     accent: "#9d3128",
-    line: "rgba(84,64,41,.18)",
+    line: `hsla(${hue}, 20%, 28%, .24)`,
   };
 }
 
+function studioTitle(event, style) {
+  if (style === "interaction") {
+    return event.content?.question || "你怎么看这条书画新闻？";
+  }
+  const title = event.title || "";
+  const mappings = [
+    ["世界玉文化展", "世界玉文化展"],
+    ["百戏文物展", "国博百戏文物展"],
+    ["大馆带小馆", "“大馆带小馆”"],
+    ["数字艺术展览", "数字艺术展初评"],
+    ["民族美术作品展览", "民族美术作品展"],
+    ["兵马俑", "兵马俑赴澳特展"],
+    ["莫奈", "莫奈百年展"],
+    ["北京文博创意设计大赛", "文博创意设计大赛"],
+  ];
+  const matched = mappings.find(([keyword]) => title.includes(keyword));
+  return matched?.[1] || event.content?.short_title || title;
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const characters = [...String(text || "")];
+  const lines = [];
+  const punctuation = new Set(["，", "。", "；", "：", "、", "！", "？", "”", "’", "」", "』", "）", ")"]);
+  let current = "";
+  for (const char of characters) {
+    if (char === "\n") {
+      if (current) lines.push(current);
+      current = "";
+      continue;
+    }
+    if (punctuation.has(char) && current) {
+      current += char;
+      continue;
+    }
+    const candidate = current + char;
+    if (ctx.measureText(candidate).width <= maxWidth || !current) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = char;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function fitCanvasText(ctx, text, maxWidth, maxLines, preferredSize, minimumSize, weight = 600) {
+  let size = preferredSize;
+  let lines = [];
+  while (size >= minimumSize) {
+    ctx.font = `${weight} ${size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+    lines = wrapCanvasText(ctx, text, maxWidth);
+    if (lines.length <= maxLines) break;
+    size -= 4;
+  }
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[，。；：、！？]$/, "")}…`;
+  }
+  return { size, lines };
+}
+
+function createPosterCanvas(event, style) {
+  const width = 1080;
+  const height = 1440;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("当前浏览器不支持 Canvas");
+
+  const theme = posterTheme(style, event);
+  const margin = 76;
+  const textWidth = width - margin * 2;
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(0, 0, width, height);
+  ctx.textBaseline = "top";
+
+  const title = studioTitle(event, style);
+  const titleLayout = fitCanvasText(
+    ctx,
+    title,
+    textWidth,
+    style === "interaction" ? 3 : 3,
+    style === "interaction" ? 132 : 152,
+    76,
+    700,
+  );
+  ctx.font = `700 ${titleLayout.size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+  ctx.fillStyle = theme.ink;
+  const titleLineHeight = Math.round(titleLayout.size * 1.23);
+  let y = 82;
+  titleLayout.lines.forEach((line) => {
+    ctx.fillText(line, margin, y);
+    y += titleLineHeight;
+  });
+
+  const accentHeight = Math.max(138, titleLayout.lines.length * titleLineHeight);
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(44, 78, 7, accentHeight);
+
+  y += 18;
+  ctx.fillStyle = theme.line;
+  ctx.fillRect(margin, y, textWidth, 2);
+  y += 42;
+
+  const rawBody = event.summary || event.content?.summary || "";
+  const bodyText = /[。！？!?]$/.test(rawBody)
+    ? rawBody
+    : `${rawBody.replace(/[，；：、\s]+$/, "")}…`;
+  const bodyLayout = fitCanvasText(ctx, bodyText, textWidth, 8, 48, 32, 400);
+  ctx.font = `400 ${bodyLayout.size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+  ctx.fillStyle = theme.muted;
+  const bodyLineHeight = Math.round(bodyLayout.size * 1.48);
+  bodyLayout.lines.forEach((line) => {
+    ctx.fillText(line, margin, y);
+    y += bodyLineHeight;
+  });
+
+  return canvas;
+}
+
+async function canvasToPngBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("图片生成失败"));
+    }, "image/png");
+  });
+}
+
+function safeFilePart(value) {
+  return String(value || "").replace(/[\\/:*?"<>|\\s]+/g, "-").slice(0, 40);
+}
+
+async function downloadGeneratedImage(event, style, button) {
+  const originalText = button?.textContent;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "生成中…";
+  }
+  try {
+    const canvas = createPosterCanvas(event, style || "hot");
+    const blob = await canvasToPngBlob(canvas);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const date = eventDateParts(event.published || state.data?.generated_at);
+    anchor.href = url;
+    anchor.download = [
+      "书画贴图",
+      `${date.year}${date.month}${date.day}`,
+      safeFilePart(event.category),
+      safeFilePart(style),
+    ].join("-") + ".png";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast("已生成 1080×1440 PNG");
+  } catch (error) {
+    console.error(error);
+    toast("图片生成失败，请换一个浏览器再试");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  }
+}
+
 function studioCard(event, style) {
-  const theme = posterTheme(style);
+  const theme = posterTheme(style, event);
   const caption = captionFor(event, style);
-  const title = event.content?.card_titles?.[style] || event.title;
+  const title = studioTitle(event, style);
   const source = event.sources?.[0]?.name || "公开来源";
   return `
     <article class="poster-workbench">
@@ -415,7 +606,7 @@ function studioCard(event, style) {
         --poster-muted:${theme.muted};
         --poster-accent:${theme.accent};
         --poster-line:${theme.line};">
-        <div class="poster-brand"><span>墨讯 · 书画热点</span><i>墨</i></div>
+        <div class="poster-brand"><span>书画热点雷达</span><i>书</i></div>
         <span class="poster-kicker">${escapeHtml(event.category)} · ${escapeHtml(cnDate(event.published))}</span>
         <h3>${escapeHtml(title)}</h3>
         <p>${escapeHtml(style === "interaction" ? event.content?.question : event.summary)}</p>
@@ -427,9 +618,9 @@ function studioCard(event, style) {
       </div>
       <div class="poster-actions">
         <button type="button" class="primary" data-copy-studio="${escapeHtml(event.id)}-${style}">复制文案</button>
-        <a href="${downloadUrl(event, style)}" download style="flex:1">
-          <button type="button" style="width:100%">下载 1080×1440</button>
-        </a>
+        <button type="button" data-generate-image="${escapeHtml(event.id)}" data-image-style="${escapeHtml(style)}">
+          生成图片
+        </button>
       </div>
     </article>`;
 }
@@ -457,6 +648,12 @@ function renderStudio() {
     button.addEventListener("click", () => {
       const area = $(`textarea[data-caption="${CSS.escape(button.dataset.copyStudio)}"]`);
       copyText(area?.value || "");
+    });
+  });
+  $$("[data-generate-image]", $("#studioGrid")).forEach((button) => {
+    button.addEventListener("click", () => {
+      const target = state.events.find((row) => row.id === button.dataset.generateImage);
+      if (target) downloadGeneratedImage(target, button.dataset.imageStyle, button);
     });
   });
 }
@@ -579,6 +776,18 @@ async function init() {
   const requestedView = new URLSearchParams(window.location.search).get("view");
   if (["radar", "studio", "sources"].includes(requestedView)) {
     switchView(requestedView);
+  }
+  const testImageStyle = new URLSearchParams(window.location.search).get("testImage");
+  if (["hot", "knowledge", "interaction"].includes(testImageStyle)) {
+    setTimeout(() => {
+      const event = state.events[0];
+      if (!event) return;
+      const canvas = createPosterCanvas(event, testImageStyle);
+      const pre = document.createElement("pre");
+      pre.id = "generatedImageTest";
+      pre.textContent = canvas.toDataURL("image/png");
+      document.body.append(pre);
+    }, 1200);
   }
   if (new URLSearchParams(window.location.search).get("layout") === "debug") {
     setTimeout(() => {

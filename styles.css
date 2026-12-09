@@ -123,8 +123,8 @@ a {
 .brand strong {
   display: block;
   font-family: var(--serif);
-  font-size: 22px;
-  letter-spacing: .16em;
+  font-size: 20px;
+  letter-spacing: .08em;
   line-height: 1.15;
 }
 
@@ -306,7 +306,7 @@ a {
 .masthead h1 {
   margin: 18px 0 20px;
   font-family: var(--serif);
-  font-size: clamp(39px, 5vw, 68px);
+  font-size: clamp(44px, 5.5vw, 78px);
   font-weight: 600;
   letter-spacing: .01em;
   line-height: 1.12;
@@ -1041,7 +1041,7 @@ a {
   z-index: 1;
   margin: 12px 0 14px;
   font-family: var(--serif);
-  font-size: clamp(24px, 2.5vw, 37px);
+  font-size: clamp(30px, 3.3vw, 48px);
   font-weight: 600;
   line-height: 1.35;
 }

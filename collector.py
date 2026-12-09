@@ -834,7 +834,7 @@ def write_json(path: Path, payload) -> None:
 def render_digest(snapshot: dict) -> str:
     generated = datetime.fromisoformat(snapshot["generated_at"]).astimezone(CN_TZ)
     lines = [
-        "# 墨讯 · 今日书画简报",
+        "# 书画热点雷达 · 今日书画简报",
         "",
         f"更新时间：{generated.strftime('%Y年%m月%d日 %H:%M')}",
         "",
@@ -896,7 +896,7 @@ def render_atom(snapshot: dict) -> str:
     return (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<feed xmlns="http://www.w3.org/2005/Atom">'
-        "<title>墨讯 · 书画热点雷达</title>"
+        "<title>书画热点雷达</title>"
         "<subtitle>自动聚合公开书画资讯，生成贴图选题。</subtitle>"
         f"<updated>{escape(generated)}</updated>"
         "<id>urn:shuhua-radar:feed</id>"
@@ -1778,8 +1778,8 @@ def render_card(event: dict, style: str, output_path: Path) -> Path:
     tiny_font = load_font(20)
     label_font = load_font(22, bold=True)
 
-    draw.text((margin, 64), "墨讯", font=load_font(30, bold=True), fill=palette["accent"])
-    draw.text((160, 70), "书画热点雷达", font=small_font, fill=palette["muted"])
+    draw.text((margin, 64), "书画热点雷达", font=load_font(24, bold=True), fill=palette["accent"])
+    draw.text((300, 70), "新闻贴图", font=small_font, fill=palette["muted"])
     draw.rounded_rectangle(
         (872, 54, 1000, 112),
         radius=16,
@@ -1875,7 +1875,7 @@ def render_card(event: dict, style: str, output_path: Path) -> Path:
     )
     draw.text(
         (seal_x + 25, seal_y + 20),
-        "墨",
+        "书",
         font=load_font(42, bold=True),
         fill=palette["accent"],
     )

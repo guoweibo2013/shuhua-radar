@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import shutil
-import time
 from pathlib import Path
 
 import collector
@@ -25,8 +24,6 @@ STATIC_FILES = (
 
 def build(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    cards_dir = output / "cards"
-    cards_dir.mkdir(parents=True, exist_ok=True)
 
     print("[static] 抓取公开书画资讯…")
     snapshot = collector.collect_snapshot(force=True)
@@ -35,16 +32,10 @@ def build(output: Path) -> None:
     for name in STATIC_FILES:
         shutil.copy2(ROOT / name, output / name)
 
-    generated = 0
-    started = time.time()
-    for event in snapshot.get("events", []):
-        for style in ("hot", "knowledge", "interaction"):
-            collector.render_card(event, style, cards_dir / f"{event['id']}-{style}.png")
-            generated += 1
     (output / ".nojekyll").write_text("", encoding="utf-8")
     print(
-        f"[static] 已生成 {snapshot['stats']['events']} 个事件、{generated} 张贴图，"
-        f"用时 {time.time() - started:.1f}s"
+        f"[static] 已生成 {snapshot['stats']['events']} 个事件，"
+        "贴图将在浏览器中实时生成"
     )
     print(f"[static] 输出目录：{output}")
 

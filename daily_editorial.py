@@ -202,7 +202,7 @@ def render_editorial(
     red = (146, 43, 34, 255)
     hairline = (145, 128, 105, 95)
 
-    headline_font = editorial_font(122, "black")
+    headline_font = editorial_font(146, "black")
     section_head = editorial_font(60, "bold")
     section_body = editorial_font(42, "regular")
 
