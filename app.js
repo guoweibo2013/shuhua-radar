@@ -870,14 +870,14 @@ function renderPosterStyle(base, event) {
   const accentHeight = Math.max(138, title.bottom - 64);
   ctx.fillStyle = theme.accent;
   ctx.fillRect(44, 78, 7, accentHeight);
-  const ruleY = title.bottom + 18;
+  const ruleY = title.bottom + 40;
   ctx.fillStyle = theme.line;
   ctx.fillRect(margin, ruleY, textWidth, 2);
   drawCanvasBody(
     ctx,
     canvasBodyText(event),
     margin,
-    ruleY + 42,
+    ruleY + 62,
     textWidth,
     9,
     48,
@@ -904,13 +904,13 @@ function renderInkStyle(base, event) {
   ctx.fillStyle = theme.accent;
   ctx.fillRect(56, 116, 6, title.bottom - 110);
   ctx.fillStyle = theme.line;
-  ctx.fillRect(margin + 26, title.bottom + 34, textWidth - 26, 1);
-  ctx.fillRect(margin + 26, title.bottom + 42, textWidth - 180, 1);
+  ctx.fillRect(margin + 26, title.bottom + 48, textWidth - 26, 1);
+  ctx.fillRect(margin + 26, title.bottom + 56, textWidth - 180, 1);
   drawCanvasBody(
     ctx,
     canvasBodyText(event),
     margin + 26,
-    title.bottom + 82,
+    title.bottom + 112,
     textWidth - 80,
     9,
     46,
@@ -922,27 +922,37 @@ function renderInkStyle(base, event) {
 
 function renderBriefStyle(base, event) {
   const { ctx, theme, margin, textWidth } = base;
-  ctx.fillStyle = theme.accent;
-  ctx.fillRect(0, 0, base.width, 292);
-  drawCanvasTitle(
+  const titleText = studioTitle(event, "brief");
+  const titleLayout = fitCanvasText(
     ctx,
-    studioTitle(event, "brief"),
-    margin,
-    62,
+    titleText,
     textWidth,
     2,
     120,
     66,
-    "#f8f5ec",
+    700,
     base.titleFamily,
   );
+  const titleLineHeight = Math.round(titleLayout.size * 1.23);
+  const bandHeight = Math.max(
+    320,
+    62 + titleLayout.lines.length * titleLineHeight + 72,
+  );
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(0, 0, base.width, bandHeight);
+  ctx.font = `700 ${titleLayout.size}px ${base.titleFamily}`;
+  ctx.fillStyle = "#f8f5ec";
+  titleLayout.lines.forEach((line, index) => {
+    ctx.fillText(line, margin, 62 + index * titleLineHeight);
+  });
+  const ruleY = bandHeight + 52;
   ctx.fillStyle = theme.line;
-  ctx.fillRect(margin, 346, textWidth, 2);
+  ctx.fillRect(margin, ruleY, textWidth, 2);
   drawCanvasBody(
     ctx,
     canvasBodyText(event),
     margin,
-    398,
+    ruleY + 58,
     textWidth,
     10,
     48,
@@ -1004,14 +1014,14 @@ function renderQuestionStyle(base, event) {
   );
   ctx.fillStyle = theme.accent;
   ctx.fillRect(44, 92, 7, Math.max(148, title.bottom - 88));
-  const ruleY = title.bottom + 34;
+  const ruleY = title.bottom + 52;
   ctx.fillStyle = theme.line;
   ctx.fillRect(margin, ruleY, textWidth, 2);
   drawCanvasBody(
     ctx,
     canvasBodyText(event),
     margin,
-    ruleY + 46,
+    ruleY + 64,
     textWidth,
     9,
     46,
@@ -1023,32 +1033,43 @@ function renderQuestionStyle(base, event) {
 
 function renderGridStyle(base, event) {
   const { ctx, theme, margin, textWidth } = base;
-  ctx.fillStyle = theme.accent;
-  ctx.fillRect(0, 0, base.width, 360);
-  drawCanvasTitle(
+  const titleText = studioTitle(event, "grid");
+  const titleLayout = fitCanvasText(
     ctx,
-    studioTitle(event, "grid"),
-    margin,
-    72,
+    titleText,
     textWidth,
     2,
     112,
     64,
-    "#f5f0e6",
+    700,
     base.titleFamily,
   );
+  const titleLineHeight = Math.round(titleLayout.size * 1.23);
+  const blockHeight = Math.max(
+    380,
+    72 + titleLayout.lines.length * titleLineHeight + 86,
+  );
+  ctx.fillStyle = theme.accent;
+  ctx.fillRect(0, 0, base.width, blockHeight);
+  ctx.font = `700 ${titleLayout.size}px ${base.titleFamily}`;
+  ctx.fillStyle = "#f5f0e6";
+  titleLayout.lines.forEach((line, index) => {
+    ctx.fillText(line, margin, 72 + index * titleLineHeight);
+  });
+  const frameTop = blockHeight + 62;
+  const frameBottom = base.height - 120;
   ctx.strokeStyle = theme.line;
   ctx.lineWidth = 2;
-  ctx.strokeRect(margin, 420, textWidth, 900);
+  ctx.strokeRect(margin, frameTop, textWidth, frameBottom - frameTop);
   ctx.beginPath();
-  ctx.moveTo(margin, 800);
-  ctx.lineTo(base.width - margin, 800);
+  ctx.moveTo(margin, frameTop + 380);
+  ctx.lineTo(base.width - margin, frameTop + 380);
   ctx.stroke();
   drawCanvasBody(
     ctx,
     canvasBodyText(event),
     margin + 34,
-    462,
+    frameTop + 42,
     textWidth - 68,
     7,
     46,
