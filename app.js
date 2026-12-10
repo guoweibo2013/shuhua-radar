@@ -11,6 +11,7 @@ const state = {
   libraryAssets: [],
   libraryQuery: "",
   libraryLoading: false,
+  eventAssetCache: {},
   staticMode: false,
   refreshing: false,
 };
@@ -112,6 +113,96 @@ function renderCategories() {
         ${escapeHtml(category)} <span>${count}</span>
       </button>`;
   }).join("");
+}
+
+function recentlyUsedEventIds(days = 30) {
+  const cutoff = Date.now() - days * 86400000;
+  return new Set(
+    Object.entries(loadPublishingRecords())
+      .filter(([, record]) => {
+        const updated = Date.parse(record.updatedAt || record.date || "");
+        return (
+          Number.isFinite(updated)
+          && updated >= cutoff
+          && record.status
+          && record.status !== "未处理"
+        );
+      })
+      .map(([eventId]) => eventId),
+  );
+}
+
+function recommendDaily(events) {
+  const used = recentlyUsedEventIds();
+  const nonVisual = /人才资助项目成果展示|党支部|主题党日|艺术团|音乐剧|舞剧|歌剧|声乐|蜡染|Skillcation/i;
+  const eligible = events.filter(
+    (event) => !used.has(event.id) && !nonVisual.test(event.title),
+  );
+  const groups = [
+    ["展讯", "文博"],
+    ["技法", "艺术家"],
+    ["市场", "跨界", "行业", "观察"],
+  ];
+  const selected = [];
+  for (const categories of groups) {
+    const candidate = eligible.find(
+      (event) =>
+        categories.includes(event.category)
+        && !selected.some((row) => row.id === event.id),
+    );
+    if (candidate) selected.push(candidate);
+  }
+  for (const event of eligible) {
+    if (selected.some((row) => row.id === event.id)) continue;
+    selected.push(event);
+    if (selected.length === 3) break;
+  }
+  return selected.slice(0, 3);
+}
+
+function renderDailyPicks() {
+  const root = $("#dailyPicks");
+  if (!root) return;
+  const picks = recommendDaily(state.events);
+  if (!picks.length) {
+    root.innerHTML = '<div class="empty-state">暂无新的推荐内容。</div>';
+    return;
+  }
+  root.innerHTML = picks.map((event, index) => `
+    <article class="daily-pick-card" tabindex="0"
+      data-news-url="${escapeHtml(event.sources?.[0]?.url || "")}">
+      <div class="daily-pick-top">
+        <b>0${index + 1}</b>
+        <span>${escapeHtml(event.category)}</span>
+        <small>${scorePercent(event)} 分</small>
+      </div>
+      <h3>${escapeHtml(studioTitle(event, "poster"))}</h3>
+      <p>${escapeHtml(event.summary)}</p>
+      <button type="button" data-pick-poster="${escapeHtml(event.id)}">制作发布包 →</button>
+    </article>`).join("");
+  $$(".daily-pick-card", root).forEach((card) => {
+    const openNews = () => {
+      if (card.dataset.newsUrl) {
+        window.open(card.dataset.newsUrl, "_blank", "noopener,noreferrer");
+      }
+    };
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("[data-pick-poster]")) return;
+      openNews();
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openNews();
+      }
+    });
+  });
+  $$("[data-pick-poster]", root).forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openStudioForEvent(button.dataset.pickPoster);
+    });
+  });
 }
 
 function eventCard(event, index) {
@@ -378,7 +469,10 @@ function switchView(view) {
       searchOpenAccess(defaultQuery);
     }
   }
-  if (view === "calendar") renderCalendar();
+  if (view === "calendar") {
+    renderQueueAndReport();
+    renderCalendar();
+  }
   syncViewUrl();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -1050,6 +1144,13 @@ function renderStudioAssistant(event) {
         </label>
         <button class="primary-button" id="savePublishRecord" type="button">保存记录</button>
       </div>
+    </section>
+    <section class="assistant-panel event-assets-panel">
+      <div class="assistant-heading">
+        <span>相关公版素材</span>
+        <small>大都会博物馆与克利夫兰开放馆藏</small>
+      </div>
+      <div id="eventAssets" class="event-assets"></div>
     </section>`;
   $$("[data-copy-text]", root).forEach((button) => {
     button.addEventListener("click", () => copyText(button.dataset.copyText));
@@ -1067,14 +1168,16 @@ function renderStudioAssistant(event) {
     savePublishingRecords(current);
     toast("发布记录已保存");
     renderEvents();
+    renderDailyPicks();
+    renderQueueAndReport();
   });
+  loadEventAssets(event);
 }
 
-function studioCard(event, style) {
+function studioCard(event, style, preview) {
   const definition = STUDIO_STYLE_MAP[style];
   const caption = captionFor(event, definition.caption);
   const title = studioTitle(event, style);
-  const preview = createPosterCanvas(event, style).toDataURL("image/png");
   return `
     <article class="poster-workbench">
       <header>
@@ -1091,6 +1194,44 @@ function studioCard(event, style) {
         <button type="button" class="primary" data-copy-studio="${escapeHtml(event.id)}-${style}">复制文案</button>
       </div>
     </article>`;
+}
+
+function renderPackPreview(previews) {
+  const root = $("#packPreview");
+  if (!root) return;
+  root.innerHTML = previews
+    .filter(({ definition }) => definition.packOrder)
+    .sort((a, b) => a.definition.packOrder - b.definition.packOrder)
+    .map(({ definition, dataUrl }) => `
+      <article class="pack-item">
+        <img src="${dataUrl}" alt="${escapeHtml(definition.label)}" title="右键或长按另存">
+        <span>发布包 ${definition.packOrder} · ${escapeHtml(definition.label)}</span>
+      </article>`).join("");
+}
+
+function renderQualityGate(event) {
+  const root = $("#qualityGate");
+  if (!root) return;
+  const records = loadPublishingRecords();
+  const record = records[event.id] || {};
+  const body = canvasBodyText(event);
+  const title = studioTitle(event, "poster");
+  const recordTime = Date.parse(record.updatedAt || record.date || "");
+  const repeatedWithin30Days = (
+    record.status === "已发布"
+    && Number.isFinite(recordTime)
+    && recordTime >= Date.now() - 30 * 86400000
+  );
+  const checks = [
+    [title.length <= 15, "标题已简化"],
+    [!/(?:…+|\.{3,})/.test(body) && /[。！？!?]$/.test(body), "正文完整"],
+    [(event.sources || []).some((source) => source.url), "来源链接"],
+    [true, "四图发布包"],
+    [!repeatedWithin30Days, "30天未发布"],
+  ];
+  root.innerHTML = checks.map(([passed, label]) =>
+    `<span class="quality-check ${passed ? "" : "warn"}">${passed ? "✓" : "!"} ${label}</span>`
+  ).join("");
 }
 
 async function renderStudio() {
@@ -1114,9 +1255,15 @@ async function renderStudio() {
   $("#studioGrid").innerHTML = '<div class="studio-loading">正在生成真实图片…</div>';
   await ensureStudioFontsLoaded();
   if (renderToken !== state.studioRenderToken) return;
-  $("#studioGrid").innerHTML = STUDIO_STYLES
-    .map((style) => studioCard(event, style.id))
+  const previews = STUDIO_STYLES.map((style) => ({
+    definition: style,
+    dataUrl: createPosterCanvas(event, style.id).toDataURL("image/png"),
+  }));
+  $("#studioGrid").innerHTML = previews
+    .map(({ definition, dataUrl }) => studioCard(event, definition.id, dataUrl))
     .join("");
+  renderPackPreview(previews);
+  renderQualityGate(event);
   $$("[data-copy-studio]", $("#studioGrid")).forEach((button) => {
     button.addEventListener("click", () => {
       const area = $(`textarea[data-caption="${CSS.escape(button.dataset.copyStudio)}"]`);
@@ -1142,20 +1289,16 @@ function libraryQueryForEvent(event) {
   return mappings.find(([keyword]) => text.includes(keyword))?.[1] || "Chinese painting";
 }
 
-async function searchOpenAccess(query) {
+async function fetchOpenAccessAssets(query, metLimit = 5, clevelandLimit = 8) {
   const cleaned = query.trim();
-  if (!cleaned) return;
-  state.libraryQuery = cleaned;
-  state.libraryLoading = true;
-  renderLibrary();
-
+  if (!cleaned) return [];
   const metPromise = (async () => {
-    const searchUrl = `https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&isPublicDomain=true&q=${encodeURIComponent(cleaned)}&offset=0&limit=5`;
+    const searchUrl = `https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&isPublicDomain=true&q=${encodeURIComponent(cleaned)}&offset=0&limit=${metLimit}`;
     const search = await fetch(searchUrl).then((response) => {
       if (!response.ok) throw new Error(`Met ${response.status}`);
       return response.json();
     });
-    const ids = (search.objectIDs || []).slice(0, 5);
+    const ids = (search.objectIDs || []).slice(0, metLimit);
     const objects = await Promise.allSettled(
       ids.map((id) => fetch(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`)
         .then((response) => response.ok ? response.json() : null)),
@@ -1176,7 +1319,7 @@ async function searchOpenAccess(query) {
   })().catch(() => []);
 
   const clevelandPromise = (async () => {
-    const url = `https://openaccess-api.clevelandart.org/api/artworks/?q=${encodeURIComponent(cleaned)}&cc0=1&limit=8`;
+    const url = `https://openaccess-api.clevelandart.org/api/artworks/?q=${encodeURIComponent(cleaned)}&cc0=1&limit=${clevelandLimit}`;
     const payload = await fetch(url).then((response) => {
       if (!response.ok) throw new Error(`Cleveland ${response.status}`);
       return response.json();
@@ -1195,9 +1338,54 @@ async function searchOpenAccess(query) {
   })().catch(() => []);
 
   const [met, cleveland] = await Promise.all([metPromise, clevelandPromise]);
-  state.libraryAssets = [...met, ...cleveland];
+  return [...met, ...cleveland];
+}
+
+async function searchOpenAccess(query) {
+  const cleaned = query.trim();
+  if (!cleaned) return;
+  state.libraryQuery = cleaned;
+  state.libraryLoading = true;
+  renderLibrary();
+  state.libraryAssets = await fetchOpenAccessAssets(cleaned);
   state.libraryLoading = false;
   renderLibrary();
+}
+
+async function loadEventAssets(event) {
+  const root = $("#eventAssets");
+  if (!root || !event) return;
+  const query = libraryQueryForEvent(event);
+  if (state.eventAssetCache[event.id]) {
+    renderEventAssets(state.eventAssetCache[event.id]);
+    return;
+  }
+  root.innerHTML = '<div class="event-assets-loading">正在匹配公版素材…</div>';
+  try {
+    const assets = (await fetchOpenAccessAssets(query, 3, 4)).slice(0, 6);
+    state.eventAssetCache[event.id] = assets;
+    if (state.studioId !== event.id) return;
+    renderEventAssets(assets);
+  } catch {
+    root.innerHTML = '<div class="event-assets-loading">暂时没有匹配到可用素材。</div>';
+  }
+}
+
+function renderEventAssets(assets) {
+  const root = $("#eventAssets");
+  if (!root) return;
+  if (!assets.length) {
+    root.innerHTML = '<div class="event-assets-loading">暂时没有匹配到可用素材。</div>';
+    return;
+  }
+  root.innerHTML = assets.map((asset) => `
+    <a class="event-asset" href="${escapeHtml(asset.page || asset.image)}"
+      target="_blank" rel="noopener">
+      <img src="${escapeHtml(asset.image)}" alt="${escapeHtml(asset.title)}"
+        loading="lazy" referrerpolicy="no-referrer"
+        onerror="this.closest('.event-asset').style.display='none'">
+      <span>${escapeHtml(asset.source)}<br><b>${escapeHtml(asset.title)}</b></span>
+    </a>`).join("");
 }
 
 function renderLibrary() {
@@ -1220,7 +1408,8 @@ function renderLibrary() {
   grid.innerHTML = state.libraryAssets.map((asset) => `
     <article class="library-card">
       <img src="${escapeHtml(asset.image)}" alt="${escapeHtml(asset.title)}"
-        loading="lazy" referrerpolicy="no-referrer">
+        loading="lazy" referrerpolicy="no-referrer"
+        onerror="this.closest('.library-card').style.display='none'">
       <div class="library-copy">
         <span>${escapeHtml(asset.source)} · ${escapeHtml(asset.license)}</span>
         <h3>${escapeHtml(asset.title)}</h3>
@@ -1297,6 +1486,49 @@ function renderCalendar() {
   });
 }
 
+function renderQueueAndReport() {
+  const queueRoot = $("#publishQueue");
+  const reportRoot = $("#weeklyReport");
+  if (!queueRoot || !reportRoot) return;
+  const records = loadPublishingRecords();
+  const statuses = ["已收藏", "制作中", "待发布", "已发布"];
+  queueRoot.innerHTML = statuses.map((status) => {
+    const rows = Object.entries(records)
+      .filter(([, record]) => (record.status || "未处理") === status)
+      .slice(0, 4)
+      .map(([eventId, record]) => {
+        const event = state.events.find((row) => row.id === eventId);
+        return `
+          <p><b>${escapeHtml(event ? studioTitle(event, "poster") : "未知事件")}</b><br>
+          ${escapeHtml(record.date || "未填日期")} · 收藏 ${Number(record.saves || 0)}</p>`;
+      }).join("");
+    const count = Object.values(records).filter(
+      (record) => (record.status || "未处理") === status,
+    ).length;
+    return `
+      <section class="queue-card">
+        <h3>${status} · ${count}</h3>
+        ${rows || "<p>暂无内容</p>"}
+      </section>`;
+  }).join("");
+
+  const cutoff = Date.now() - 7 * 86400000;
+  const recent = Object.values(records).filter((record) => {
+    const stamp = Date.parse(record.date || record.updatedAt || "");
+    return Number.isFinite(stamp) && stamp >= cutoff;
+  });
+  const published = recent.filter((record) => record.status === "已发布");
+  const totalLikes = published.reduce((sum, record) => sum + Number(record.likes || 0), 0);
+  const totalSaves = published.reduce((sum, record) => sum + Number(record.saves || 0), 0);
+  const totalComments = published.reduce((sum, record) => sum + Number(record.comments || 0), 0);
+  reportRoot.innerHTML = `
+    <div><b>${published.length}</b><span>近7天已发布</span></div>
+    <div><b>${totalLikes}</b><span>点赞</span></div>
+    <div><b>${totalSaves}</b><span>收藏</span></div>
+    <div><b>${totalComments}</b><span>评论</span></div>
+    <div><b>${totalSaves + totalLikes + totalComments}</b><span>总互动</span></div>`;
+}
+
 async function fetchNews(forceUi = false) {
   const endpoints = state.staticMode ? ["data.json"] : ["/api/news", "data.json"];
   let lastError;
@@ -1313,6 +1545,7 @@ async function fetchNews(forceUi = false) {
       renderStats();
       renderCategories();
       applyFilters();
+      renderDailyPicks();
       if (state.view === "studio") renderStudio();
       return data;
     } catch (error) {

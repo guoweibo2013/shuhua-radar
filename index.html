@@ -82,6 +82,17 @@
 
       <div class="category-strip" id="categoryStrip" aria-label="内容分类"></div>
 
+      <section class="daily-picks">
+        <div class="section-title">
+          <div>
+            <span>DAILY SHORTLIST</span>
+            <h2>今日 3 条</h2>
+          </div>
+          <p>按内容类型、可发布价值和近期重复情况自动推荐</p>
+        </div>
+        <div id="dailyPicks" class="daily-pick-grid"></div>
+      </section>
+
       <div class="radar-grid">
         <section class="news-column">
           <div class="section-title">
@@ -149,6 +160,8 @@
         <b>推荐发布包</b>
         <span>大字海报 → 文人纸墨 → 新闻简讯 → 深色问答，四张图形成“封面、细节、背景、互动”的完整内容。</span>
       </div>
+      <div id="packPreview" class="pack-preview"></div>
+      <div id="qualityGate" class="quality-gate"></div>
       <div id="studioGrid" class="studio-grid"></div>
     </section>
 
@@ -183,14 +196,16 @@
       <div class="studio-head">
         <div>
           <span class="eyebrow">EDITORIAL CALENDAR</span>
-          <h1>未来选题日历</h1>
-          <p>把节气、行业节点和固定栏目提前排进内容计划。点击选题可回到热点页继续搜索。</p>
+          <h1>内容日历与发布队列</h1>
+          <p>管理待发布内容、查看最近七天数据，并把节气、行业节点和固定栏目提前排进内容计划。</p>
         </div>
         <div class="studio-tip">
           <b>稳定更新</b>
           <span>热点负责拉新，固定栏目负责培养读者习惯。建议每周至少保留两条不依赖突发热点的内容。</span>
         </div>
       </div>
+      <div id="publishQueue" class="publish-queue"></div>
+      <div id="weeklyReport" class="weekly-report"></div>
       <div id="calendarTimeline" class="calendar-timeline"></div>
     </section>
 
