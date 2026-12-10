@@ -12,7 +12,7 @@ import plistlib
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -90,14 +90,53 @@ def news_fact(event: dict) -> str:
     return collector.trim_text(summary, 62)
 
 
-def choose_events(snapshot: dict) -> list[dict]:
-    events = [
+def choose_events(
+    snapshot: dict,
+    excluded_ids: set[str] | None = None,
+    excluded_titles: set[str] | None = None,
+    excluded_urls: set[str] | None = None,
+) -> list[dict]:
+    excluded_ids = excluded_ids or set()
+    excluded_titles = excluded_titles or set()
+    excluded_urls = excluded_urls or set()
+
+    def is_excluded(event: dict) -> bool:
+        return (
+            event.get("id", "") in excluded_ids
+            or collector.normalized_title(event.get("title", "")) in excluded_titles
+            or any(
+                source.get("url", "") in excluded_urls
+                for source in event.get("sources", [])
+            )
+        )
+
+    all_events = [
         event
         for event in snapshot.get("events", [])
+        if (
+            not is_excluded(event)
+            and not any(
+                term in event.get("title", "")
+                for term in (
+                    "人才资助项目成果展示",
+                    "党支部",
+                    "主题党日",
+                    "艺术团",
+                    "音乐剧",
+                    "舞剧",
+                    "歌剧",
+                    "声乐",
+                )
+            )
+        )
+    ]
+    events = [
+        event
+        for event in all_events
         if event.get("published") and event.get("category") in ("展讯", "文博", "技法", "艺术家", "跨界")
     ]
     if len(events) < 3:
-        events = snapshot.get("events", [])
+        events = all_events
     chosen: list[dict] = []
     topic_keys: set[str] = set()
 
@@ -130,15 +169,12 @@ def choose_events(snapshot: dict) -> list[dict]:
         if len(chosen) == 2:
             break
 
-    for keyword in ("数字艺术", "科技", "文创", "青年", "大馆带小馆"):
-        for event in events:
-            if event in chosen:
-                continue
-            if keyword in event.get("title", ""):
-                chosen.append(event)
-                break
-        if len(chosen) >= 3:
-            break
+    chosen_categories = {event.get("category") for event in chosen}
+    for event in events:
+        if event in chosen or event.get("category") in chosen_categories:
+            continue
+        chosen.append(event)
+        break
     if len(chosen) < 3:
         for event in events:
             if event not in chosen:
@@ -146,6 +182,27 @@ def choose_events(snapshot: dict) -> list[dict]:
             if len(chosen) == 3:
                 break
     return chosen[:3]
+
+
+def previous_day_exclusions(
+    generated_at: datetime,
+) -> tuple[set[str], set[str], set[str]]:
+    previous_dir = DAILY_ROOT / (
+        generated_at.date() - timedelta(days=1)
+    ).strftime("%Y-%m-%d")
+    payload = collector.read_json(previous_dir / "editorial.json", {})
+    excluded_ids: set[str] = set()
+    excluded_titles: set[str] = set()
+    excluded_urls: set[str] = set()
+    for event in payload.get("events", []):
+        if event.get("id"):
+            excluded_ids.add(event["id"])
+        if event.get("title"):
+            excluded_titles.add(collector.normalized_title(event["title"]))
+        for source in event.get("sources", []):
+            if source.get("url"):
+                excluded_urls.add(source["url"])
+    return excluded_ids, excluded_titles, excluded_urls
 
 
 def headline_for(events: list[dict]) -> tuple[str, str]:
@@ -374,7 +431,13 @@ def main() -> None:
         snapshot = collector.collect_snapshot(force=True)
     else:
         snapshot = collector.collect_snapshot(force=False)
-    events = choose_events(snapshot)
+    excluded_ids, excluded_titles, excluded_urls = previous_day_exclusions(generated_at)
+    events = choose_events(
+        snapshot,
+        excluded_ids=excluded_ids,
+        excluded_titles=excluded_titles,
+        excluded_urls=excluded_urls,
+    )
     if len(events) < 3:
         raise RuntimeError("今日可用的书画事件不足三条")
     title, lead = headline_for(events)
@@ -390,6 +453,7 @@ def main() -> None:
         "image_title": "今日书画新闻",
         "events": [
             {
+                "id": event["id"],
                 "title": event["title"],
                 "comment": editorial_comment(event),
                 "sources": event.get("sources", []),

@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-12-10T02:51:16.318404+00:00",
+  "title": "传统艺术，正在被重新观看",
+  "lead": "从玉器、百戏到数字艺术，今天的展览都在回答同一个问题：怎样让传统不只被陈列，还能被理解。",
+  "image_title": "今日书画新闻",
+  "events": [
+    {
+      "id": "25ed01e0145d",
+      "title": "兵马俑特色展览在澳大利亚国家博物馆开幕",
+      "comment": "展览的传播价值，不只在“有什么”，更在它是否提供了一种理解传统的入口。",
+      "sources": [
+        {
+          "name": "国家文物局",
+          "url": "http://www.ncha.gov.cn/art/2026/12/9/art_1027_206316.html",
+          "published": "2026-12-09T02:00:00+00:00",
+          "authority": 21
+        },
+        {
+          "name": "新华网·书画",
+          "url": "https://www.news.cn/shuhua/20261209/389935f2355a4d14810f4c291f7a0438/c.html",
+          "published": "2026-12-09T02:00:00+00:00",
+          "authority": 20
+        },
+        {
+          "name": "新华网·书画",
+          "url": "https://www.news.cn/shuhua/20261208/0fb32a5f5c19447fb3258f5af7a96f5f/c.html",
+          "published": "2026-12-08T02:00:00+00:00",
+          "authority": 20
+        }
+      ]
+    },
+    {
+      "id": "279681a8d48b",
+      "title": "法国美术馆举办专题展览纪念莫奈去世百年",
+      "comment": "经典艺术家的传播，不靠堆作品，而靠一条能让人理解其变化的叙事线。",
+      "sources": [
+        {
+          "name": "新华网·书画",
+          "url": "https://www.news.cn/shuhua/20261208/d1a045b073e946829ee08faa71f8118d/c.html",
+          "published": "2026-12-08T02:00:00+00:00",
+          "authority": 20
+        }
+      ]
+    },
+    {
+      "id": "329f66418f1c",
+      "title": "531处“国保”成册 千年文脉尽在眼前——《一眼千年：地上文物看山西》...",
+      "comment": "传统内容正在从被展示，转向被解释、被体验，也更需要编辑视角。",
+      "sources": [
+        {
+          "name": "国家文物局",
+          "url": "http://www.ncha.gov.cn/art/2026/12/9/art_723_206324.html",
+          "published": "2026-12-09T02:00:00+00:00",
+          "authority": 21
+        }
+      ]
+    }
+  ],
+  "image": "/Users/guoweibo/Library/Application Support/ShuhuaRadar/daily/2026-12-10/01-editorial.png"
+}

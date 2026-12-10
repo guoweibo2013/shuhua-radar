@@ -61,6 +61,8 @@ python3 daily_editorial.py --install-schedule --run-time 08:00
 
 任务失败后会在当天自动重试，并使用每日完成标记避免重复写入备忘录。macOS 后台任务不能直接读取 Documents 目录时，需要将运行副本放在 `~/Library/Application Support/ShuhuaRadar/` 再安装定时任务。
 
+每日选稿会读取前一天的 `editorial.json`，按事件编号、标题和来源链接排除昨日内容，避免连续两天出现同一新闻。
+
 ## 生成可部署的静态站点
 
 ```bash
