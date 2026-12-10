@@ -554,6 +554,30 @@ function posterTheme(style, event) {
   };
 }
 
+function compactPosterTitle(value) {
+  let title = String(value || "")
+    .replace(/^【[^】]+】/, "")
+    .replace(/^(?:新馆|本馆|开幕|展讯|现场|艺术进万家)\s*[｜|:：]\s*/, "")
+    .trim();
+  const quoted = [...title.matchAll(/[“《]([^”》]{4,24})[”》]/g)]
+    .map((match) => match[1]);
+  const namedExhibition = quoted.find((phrase) =>
+    /[展画书文物艺术]/.test(phrase)
+  );
+  if (namedExhibition) {
+    return namedExhibition.split(/[—–]{1,2}/)[0].slice(0, 16).trim();
+  }
+  title = title.split(/(?:在|于).{0,24}(?:开幕|举办|开展|举行|亮相)/)[0];
+  title = title.replace(
+    /(?:正式)?(?:开幕|举办|开展|举行|亮相|启动|公布|发布|复评结果|初评结果)$/,
+    "",
+  );
+  title = title.split(/[—–]{1,2}/)[0].trim();
+  if (title.length > 15) title = title.split(/[，,：:]/)[0];
+  if (title.length > 15) title = title.slice(0, 15).trim();
+  return title || String(value || "").slice(0, 15);
+}
+
 function studioTitle(event, style) {
   if (style === "question") {
     return event.content?.question || "你怎么看这条书画新闻？";
@@ -568,9 +592,30 @@ function studioTitle(event, style) {
     ["兵马俑", "兵马俑赴澳特展"],
     ["莫奈", "莫奈百年展"],
     ["北京文博创意设计大赛", "文博创意设计大赛"],
+    ["531处", "531处“国保”成册"],
+    ["海上观潮", "海上观潮中国画展"],
+    ["皮纳塔", "墨西哥皮纳塔作品展"],
+    ["谭文选", "谭文选艺术成果展"],
+    ["际遇艺桥", "川美赴俄交流展"],
+    ["雨花满天", "青年写意画展"],
+    ["青年策展人", "青年策展人项目"],
+    ["艺术进万家", "路桥主题油画展"],
+    ["国家艺术基金美术展", "国家艺术基金美术展"],
+    ["山路松风", "马锋辉中国画展"],
+    ["黄佐临", "黄佐临纪念展"],
+    ["陈泰铭", "陈泰铭收藏故事"],
+    ["书道薪火", "书道薪火师生展"],
+    ["范曾", "范曾中国画讲座"],
+    ["珠宝珍藏展", "大都会珠宝珍藏展"],
+    ["万马奔腾", "荣宝斋万马奔腾展"],
+    ["安徽青年优秀书法", "安徽青年书法展"],
+    ["中国书画从艺术交流", "中国书画海外教育"],
+    ["科技考古", "两汉食谱考古"],
+    ["博博会", "博物馆科技创新"],
+    ["新文艺群体陶瓷绘画", "陶瓷绘画作品展"],
   ];
   const matched = mappings.find(([keyword]) => title.includes(keyword));
-  return matched?.[1] || event.content?.short_title || title;
+  return matched?.[1] || compactPosterTitle(event.content?.short_title || title);
 }
 
 function wrapCanvasText(ctx, text, maxWidth) {
