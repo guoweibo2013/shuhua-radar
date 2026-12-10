@@ -12,6 +12,9 @@ const state = {
   libraryQuery: "",
   libraryLoading: false,
   eventAssetCache: {},
+  eventAssetPromises: {},
+  assetImageCache: {},
+  selectedAssetByEvent: {},
   staticMode: false,
   refreshing: false,
 };
@@ -827,7 +830,90 @@ function drawCanvasBody(ctx, text, x, y, maxWidth, maxLines, preferred, minimum,
   return y + layout.lines.length * lineHeight;
 }
 
-function createCanvasBase(style, event) {
+function loadCanvasImage(url) {
+  if (state.assetImageCache[url]) return state.assetImageCache[url];
+  state.assetImageCache[url] = new Promise((resolve, reject) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    fetch(url, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(`素材 ${response.status}`);
+        return response.blob();
+      })
+      .then((blob) => {
+        const objectUrl = URL.createObjectURL(blob);
+        const image = new Image();
+        image.onload = () => {
+          clearTimeout(timer);
+          URL.revokeObjectURL(objectUrl);
+          resolve(image);
+        };
+        image.onerror = () => {
+          clearTimeout(timer);
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error("素材图片解码失败"));
+        };
+        image.src = objectUrl;
+      })
+      .catch((error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+  });
+  return state.assetImageCache[url];
+}
+
+async function resolvePosterArtwork(event, assets) {
+  if (!assets.length) return { image: null, asset: null };
+  const selected = state.selectedAssetByEvent[event.id];
+  const ordered = [
+    ...assets.filter((asset) => asset.image === selected),
+    ...assets.filter((asset) => asset.source === "大都会艺术博物馆"),
+    ...assets,
+  ];
+  const seen = new Set();
+  const candidates = [];
+  for (const asset of ordered) {
+    if (!asset.image || seen.has(asset.image)) continue;
+    seen.add(asset.image);
+    candidates.push(asset);
+    if (candidates.length >= 6) break;
+  }
+  const results = await Promise.allSettled(
+    candidates.map((asset) => loadCanvasImage(asset.image)),
+  );
+  const selectedIndex = candidates.findIndex(
+    (asset) => asset.image === selected,
+  );
+  if (selectedIndex >= 0 && results[selectedIndex]?.status === "fulfilled") {
+    return {
+      image: results[selectedIndex].value,
+      asset: candidates[selectedIndex],
+    };
+  }
+  const fallbackIndex = results.findIndex((result) => result.status === "fulfilled");
+  if (fallbackIndex >= 0) {
+    const asset = candidates[fallbackIndex];
+    state.selectedAssetByEvent[event.id] = asset.image;
+    return { image: results[fallbackIndex].value, asset };
+  }
+  return { image: null, asset: null };
+}
+
+function drawImageCover(ctx, image, width, height) {
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const drawWidth = image.naturalWidth * scale;
+  const drawHeight = image.naturalHeight * scale;
+  ctx.drawImage(
+    image,
+    (width - drawWidth) / 2,
+    (height - drawHeight) / 2,
+    drawWidth,
+    drawHeight,
+  );
+}
+
+function createCanvasBase(style, event, artworkImage = null) {
   const width = 1080;
   const height = 1440;
   const canvas = document.createElement("canvas");
@@ -840,6 +926,17 @@ function createCanvasBase(style, event) {
   const textWidth = width - margin * 2;
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, width, height);
+  if (artworkImage) {
+    ctx.save();
+    ctx.globalAlpha = 0.34;
+    drawImageCover(ctx, artworkImage, width, height);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.63;
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
   ctx.textBaseline = "top";
   return {
     canvas,
@@ -1079,8 +1176,8 @@ function renderGridStyle(base, event) {
   return base.canvas;
 }
 
-function createPosterCanvas(event, style) {
-  const base = createCanvasBase(style, event);
+function createPosterCanvas(event, style, artworkImage = null) {
+  const base = createCanvasBase(style, event, artworkImage);
   const renderers = {
     poster: renderPosterStyle,
     ink: renderInkStyle,
@@ -1230,7 +1327,7 @@ function renderPackPreview(previews) {
       </article>`).join("");
 }
 
-function renderQualityGate(event) {
+function renderQualityGate(event, asset = null) {
   const root = $("#qualityGate");
   if (!root) return;
   const records = loadPublishingRecords();
@@ -1248,6 +1345,7 @@ function renderQualityGate(event) {
     [!/(?:…+|\.{3,})/.test(body) && /[。！？!?]$/.test(body), "正文完整"],
     [(event.sources || []).some((source) => source.url), "来源链接"],
     [true, "四图发布包"],
+    [Boolean(asset), asset ? `素材：${asset.title.slice(0, 12)}` : "未嵌入素材"],
     [!repeatedWithin30Days, "30天未发布"],
   ];
   root.innerHTML = checks.map(([passed, label]) =>
@@ -1276,15 +1374,18 @@ async function renderStudio() {
   $("#studioGrid").innerHTML = '<div class="studio-loading">正在生成真实图片…</div>';
   await ensureStudioFontsLoaded();
   if (renderToken !== state.studioRenderToken) return;
+  const assets = await loadEventAssets(event);
+  const artwork = await resolvePosterArtwork(event, assets);
+  if (renderToken !== state.studioRenderToken) return;
   const previews = STUDIO_STYLES.map((style) => ({
     definition: style,
-    dataUrl: createPosterCanvas(event, style.id).toDataURL("image/png"),
+    dataUrl: createPosterCanvas(event, style.id, artwork.image).toDataURL("image/png"),
   }));
   $("#studioGrid").innerHTML = previews
     .map(({ definition, dataUrl }) => studioCard(event, definition.id, dataUrl))
     .join("");
   renderPackPreview(previews);
-  renderQualityGate(event);
+  renderQualityGate(event, artwork.asset);
   $$("[data-copy-studio]", $("#studioGrid")).forEach((button) => {
     button.addEventListener("click", () => {
       const area = $(`textarea[data-caption="${CSS.escape(button.dataset.copyStudio)}"]`);
@@ -1375,21 +1476,66 @@ async function searchOpenAccess(query) {
 
 async function loadEventAssets(event) {
   const root = $("#eventAssets");
-  if (!root || !event) return;
+  if (!root || !event) return [];
+  const localAsset = event.artwork?.local_image
+    ? {
+        source: event.artwork.source || "开放馆藏",
+        license: event.artwork.license || "Public Domain",
+        title: event.artwork.title || "开放馆藏作品",
+        creator: event.artwork.creator || "",
+        date: event.artwork.date || "",
+        image: event.artwork.local_image,
+        page: event.artwork.page || "",
+      }
+    : null;
   const query = libraryQueryForEvent(event);
   if (state.eventAssetCache[event.id]) {
     renderEventAssets(state.eventAssetCache[event.id]);
-    return;
+    return state.eventAssetCache[event.id];
+  }
+  if (localAsset) {
+    state.eventAssetCache[event.id] = [localAsset];
+    if (!state.selectedAssetByEvent[event.id]) {
+      state.selectedAssetByEvent[event.id] = localAsset.image;
+    }
+    renderEventAssets([localAsset]);
+    state.eventAssetPromises[event.id] = fetchOpenAccessAssets(query, 3, 4)
+      .then((remoteAssets) => {
+        const merged = [
+          localAsset,
+          ...remoteAssets.filter((asset) => asset.image !== localAsset.image),
+        ].slice(0, 7);
+        state.eventAssetCache[event.id] = merged;
+        if (state.studioId === event.id) renderEventAssets(merged);
+        return merged;
+      })
+      .catch(() => [localAsset])
+      .finally(() => delete state.eventAssetPromises[event.id]);
+    return [localAsset];
+  }
+  if (state.eventAssetPromises[event.id]) {
+    return state.eventAssetPromises[event.id];
   }
   root.innerHTML = '<div class="event-assets-loading">正在匹配公版素材…</div>';
-  try {
-    const assets = (await fetchOpenAccessAssets(query, 3, 4)).slice(0, 6);
-    state.eventAssetCache[event.id] = assets;
-    if (state.studioId !== event.id) return;
-    renderEventAssets(assets);
-  } catch {
-    root.innerHTML = '<div class="event-assets-loading">暂时没有匹配到可用素材。</div>';
-  }
+  state.eventAssetPromises[event.id] = (async () => {
+    try {
+      const assets = (await fetchOpenAccessAssets(query, 3, 4)).slice(0, 6);
+      state.eventAssetCache[event.id] = assets;
+      if (!state.selectedAssetByEvent[event.id] && assets[0]) {
+        state.selectedAssetByEvent[event.id] = assets[0].image;
+      }
+      if (state.studioId === event.id) renderEventAssets(assets);
+      return assets;
+    } catch {
+      if (state.studioId === event.id) {
+        root.innerHTML = '<div class="event-assets-loading">暂时没有匹配到可用素材。</div>';
+      }
+      return [];
+    } finally {
+      delete state.eventAssetPromises[event.id];
+    }
+  })();
+  return state.eventAssetPromises[event.id];
 }
 
 function renderEventAssets(assets) {
@@ -1399,14 +1545,27 @@ function renderEventAssets(assets) {
     root.innerHTML = '<div class="event-assets-loading">暂时没有匹配到可用素材。</div>';
     return;
   }
-  root.innerHTML = assets.map((asset) => `
-    <a class="event-asset" href="${escapeHtml(asset.page || asset.image)}"
-      target="_blank" rel="noopener">
-      <img src="${escapeHtml(asset.image)}" alt="${escapeHtml(asset.title)}"
-        loading="lazy" referrerpolicy="no-referrer"
-        onerror="this.closest('.event-asset').style.display='none'">
-      <span>${escapeHtml(asset.source)}<br><b>${escapeHtml(asset.title)}</b></span>
-    </a>`).join("");
+  const selectedUrl = state.selectedAssetByEvent[state.studioId];
+  root.innerHTML = assets.map((asset, index) => `
+    <div class="event-asset ${asset.image === selectedUrl ? "selected" : ""}">
+      <button type="button" data-select-asset="${index}">
+        <img src="${escapeHtml(asset.image)}" alt="${escapeHtml(asset.title)}"
+          loading="lazy" referrerpolicy="no-referrer"
+          onerror="this.closest('.event-asset').style.display='none'">
+      </button>
+      <span>${escapeHtml(asset.source)}<br><b>${escapeHtml(asset.title)}</b>
+        ${asset.page ? `<a href="${escapeHtml(asset.page)}" target="_blank" rel="noopener">馆藏页 ↗</a>` : ""}
+      </span>
+    </div>`).join("");
+  $$("[data-select-asset]", root).forEach((button) => {
+    button.addEventListener("click", () => {
+      const asset = assets[Number(button.dataset.selectAsset)];
+      if (!asset) return;
+      state.selectedAssetByEvent[state.studioId] = asset.image;
+      renderEventAssets(assets);
+      renderStudio();
+    });
+  });
 }
 
 function renderLibrary() {

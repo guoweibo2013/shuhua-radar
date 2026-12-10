@@ -1128,12 +1128,27 @@ a {
 }
 
 .event-asset {
+  position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 10px;
   color: var(--ink-soft);
   background: rgba(255,255,255,.35);
   text-decoration: none;
+}
+
+.event-asset.selected {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgba(157,49,40,.08);
+}
+
+.event-asset button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .event-asset img {
@@ -1155,6 +1170,13 @@ a {
 .event-asset b {
   color: var(--ink-soft);
   font-size: 9px;
+}
+
+.event-asset span a {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--red);
+  text-decoration: none;
 }
 
 .event-assets-loading {
