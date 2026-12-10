@@ -1019,7 +1019,7 @@ def fetch_meta(link: str) -> dict:
             if match:
                 published = match.group(1)
         return {
-            "summary": trim_text(description, 150),
+            "summary": trim_text(description, 220),
             "published": iso(parse_datetime(published)) if published else "",
         }
     except Exception:
@@ -1074,7 +1074,7 @@ def parse_feed(config: SourceConfig) -> tuple[list[Article], SourceStatus]:
                     source=config.name,
                     authority=config.authority,
                     published=iso(parse_datetime(raw_date)),
-                    summary=trim_text(summary, 150),
+                    summary=trim_text(summary, 220),
                     fetched_at=checked,
                     color=config.color,
                 )
@@ -1253,7 +1253,7 @@ def parse_shm_html(config: SourceConfig) -> tuple[list[Article], SourceStatus]:
                 summary = ""
                 for paragraph in body_parser.paragraphs:
                     if len(paragraph) >= 35:
-                        summary = trim_text(paragraph, 150)
+                        summary = trim_text(paragraph, 220)
                         break
                 return Article(
                     title=title,
@@ -1523,7 +1523,7 @@ def cluster_articles(
         summary = max((a.summary for a in group), key=len, default="")
         if not usable_summary(summary, representative.title):
             summary = f"{representative.source}报道了“{representative.title}”，具体信息请以原文为准。"
-        summary = trim_text(summary, 140)
+        summary = trim_text(summary, 220)
         title = representative.title
         event_id = hashlib.sha1(
             normalized_title(title).encode("utf-8")

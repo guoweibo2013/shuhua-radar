@@ -39,12 +39,12 @@ def short_event_label(title: str) -> str:
         ("兵马俑", "兵马俑赴澳特展"),
         ("莫奈", "莫奈百年展"),
         ("北京文博创意设计大赛", "文博创意设计大赛"),
+        ("531处", "531处“国保”成册"),
     )
     for keyword, label in mappings:
         if keyword in title:
             return label
-    cleaned = re.split(r"[：:｜|，,]", title)[0]
-    return collector.trim_text(cleaned, 16)
+    return collector.clean_text(title)
 
 
 def editorial_comment(event: dict) -> str:
@@ -87,7 +87,9 @@ def news_fact(event: dict) -> str:
         return "第七届民族美术作品展览在内蒙古美术馆开幕，集中呈现民族题材美术创作。"
     if "莫奈" in title:
         return "巴黎橘园美术馆举办“莫奈：描绘时间”展，以近40幅画作回看莫奈的创作变化。"
-    return collector.trim_text(summary, 62)
+    cleaned = collector.clean_text(summary)
+    cleaned = re.sub(r"(?:…+|\.{3,})", "，", cleaned).strip("， ")
+    return cleaned if cleaned.endswith(("。", "！", "？")) else cleaned + "。"
 
 
 def choose_events(
@@ -227,6 +229,52 @@ def wrap_by_pixels(draw: ImageDraw.ImageDraw, text: str, font, width: int, max_l
     return collector.wrap_pixels(draw, text, font, width, max_lines)
 
 
+def wrap_all_by_pixels(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font,
+    width: int,
+) -> list[str]:
+    lines: list[str] = []
+    current = ""
+    trailing_punctuation = set("，。；：、！？,.!?;:”’」』】）)")
+    for char in collector.clean_text(text):
+        if char in trailing_punctuation and current:
+            current += char
+            continue
+        candidate = current + char
+        if not current or draw.textbbox((0, 0), candidate, font=font)[2] <= width:
+            current = candidate
+        else:
+            lines.append(current)
+            current = char
+    if current:
+        lines.append(current)
+    return lines
+
+
+def fit_text_lines(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    width: int,
+    preferred_size: int,
+    minimum_size: int,
+    target_lines: int,
+    bold: bool = False,
+    line_factor: float = 1.42,
+):
+    size = preferred_size
+    while size >= minimum_size:
+        font = editorial_font(size, "bold" if bold else "regular")
+        lines = wrap_all_by_pixels(draw, text, font, width)
+        if len(lines) <= target_lines:
+            return font, lines, round(size * line_factor)
+        size -= 2
+    font = editorial_font(minimum_size, "bold" if bold else "regular")
+    lines = wrap_all_by_pixels(draw, text, font, width)
+    return font, lines, round(minimum_size * line_factor)
+
+
 def editorial_font(size: int, style: str = "regular"):
     indexes = {"black": 0, "bold": 1, "light": 3, "regular": 6}
     path = Path("/System/Library/Fonts/Supplemental/Songti.ttc")
@@ -260,8 +308,6 @@ def render_editorial(
     hairline = (145, 128, 105, 95)
 
     headline_font = editorial_font(146, "black")
-    section_head = editorial_font(60, "bold")
-    section_body = editorial_font(42, "regular")
 
     draw.rectangle((44, 76, 51, 231), fill=red)
     draw.text((76, 68), "今日书画新闻", font=headline_font, fill=ink)
@@ -269,12 +315,34 @@ def render_editorial(
 
     y = 302
     for index, event in enumerate(events[:3]):
-        for line_text in wrap_by_pixels(draw, short_event_label(event["title"]), section_head, 928, 1):
-            draw.text((76, y), line_text, font=section_head, fill=ink)
-        y += 73
-        for line_text in wrap_by_pixels(draw, news_fact(event), section_body, 928, 3):
-            draw.text((76, y), line_text, font=section_body, fill=muted)
-            y += 57
+        label_font, label_lines, label_step = fit_text_lines(
+            draw,
+            short_event_label(event["title"]),
+            width=928,
+            preferred_size=44,
+            minimum_size=28,
+            target_lines=2,
+            bold=True,
+            line_factor=1.25,
+        )
+        for line_text in label_lines:
+            draw.text((76, y), line_text, font=label_font, fill=ink)
+            y += label_step
+        y += 20
+
+        body_font, body_lines, body_step = fit_text_lines(
+            draw,
+            news_fact(event),
+            width=928,
+            preferred_size=34,
+            minimum_size=22,
+            target_lines=5,
+            bold=False,
+            line_factor=1.4,
+        )
+        for line_text in body_lines:
+            draw.text((76, y), line_text, font=body_font, fill=muted)
+            y += body_step
         if index < 2:
             separator_y = y + 24
             draw.line(

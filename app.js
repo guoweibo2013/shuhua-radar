@@ -550,20 +550,29 @@ function fitCanvasText(ctx, text, maxWidth, maxLines, preferredSize, minimumSize
     ctx.font = `${weight} ${size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
     lines = wrapCanvasText(ctx, text, maxWidth);
     if (lines.length <= maxLines) break;
-    size -= 4;
+    size -= 2;
   }
   if (lines.length > maxLines) {
-    lines = lines.slice(0, maxLines);
-    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[，。；：、！？]$/, "")}…`;
+    for (let smaller = minimumSize - 2; smaller >= 18; smaller -= 2) {
+      ctx.font = `${weight} ${smaller}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+      lines = wrapCanvasText(ctx, text, maxWidth);
+      if (lines.length <= maxLines) {
+        size = smaller;
+        break;
+      }
+      size = smaller;
+    }
   }
   return { size, lines };
 }
 
 function canvasBodyText(event) {
   const raw = event.summary || event.content?.summary || "";
-  return /[。！？!?]$/.test(raw)
-    ? raw
-    : `${raw.replace(/[，；：、\s]+$/, "")}…`;
+  const cleaned = raw
+    .replace(/(?:…+|\.{3,})/g, "，")
+    .replace(/[，；：、\s]+$/, "")
+    .trim();
+  return /[。！？!?]$/.test(cleaned) ? cleaned : `${cleaned}。`;
 }
 
 function drawCanvasTitle(ctx, text, x, y, maxWidth, maxLines, preferred, minimum, color) {
