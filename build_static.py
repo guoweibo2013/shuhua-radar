@@ -114,6 +114,21 @@ def build(output: Path) -> None:
         ]
         for future in concurrent.futures.as_completed(futures):
             future.result()
+    fallback_artworks = [
+        event["artwork"] for event in events if event.get("artwork")
+    ]
+    for index, event in enumerate(events):
+        if event.get("artwork") or not fallback_artworks:
+            continue
+        source = fallback_artworks[index % len(fallback_artworks)]
+        source_path = output / source["local_image"]
+        suffix = source_path.suffix or ".jpg"
+        target_name = f"{event['id']}{suffix}"
+        shutil.copy2(source_path, artwork_dir / target_name)
+        event["artwork"] = {
+            **source,
+            "local_image": f"artworks/{target_name}",
+        }
     artwork_count = sum(1 for event in events if event.get("artwork"))
     print(f"[static] 已嵌入 {artwork_count} 件开放馆藏素材")
     collector.write_json(output / "data.json", snapshot)
