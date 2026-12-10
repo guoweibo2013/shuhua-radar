@@ -148,7 +148,7 @@ a {
 
 .nav-button {
   min-width: 0;
-  padding: 8px 16px;
+  padding: 8px 13px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -604,6 +604,13 @@ a {
   color: var(--red);
 }
 
+.event-label.record-status {
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--green);
+  background: rgba(61, 105, 87, .09);
+}
+
 .event-card h3 {
   margin: 0;
   font-family: var(--serif);
@@ -940,6 +947,132 @@ a {
   background: rgba(251,248,240,.86);
 }
 
+.studio-assets-button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255,255,255,.4);
+}
+
+.studio-assistant {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(360px, .9fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.assistant-panel {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(251,248,240,.72);
+}
+
+.assistant-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.assistant-heading span {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.assistant-heading small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.assistant-titles {
+  display: grid;
+  gap: 8px;
+}
+
+.assistant-titles button {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink-soft);
+  background: rgba(255,255,255,.34);
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-titles button:hover {
+  border-color: rgba(157,49,40,.3);
+  color: var(--ink);
+}
+
+.assistant-titles small {
+  color: var(--red);
+  font-size: 10px;
+}
+
+.assistant-titles span {
+  font-size: 12px;
+}
+
+.record-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.record-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.record-fields input,
+.record-fields select {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  color: var(--ink);
+  background: rgba(255,255,255,.48);
+  font-size: 11px;
+}
+
+.record-fields .primary-button {
+  align-self: end;
+}
+
+.primary-button {
+  padding: 9px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 9px;
+  color: #f8f2e8;
+  background: var(--ink);
+  cursor: pointer;
+}
+
+.pack-guide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 11px 16px;
+  border-left: 3px solid var(--red);
+  color: var(--ink-soft);
+  background: rgba(157,49,40,.05);
+  font-size: 11px;
+}
+
+.pack-guide b {
+  flex: 0 0 auto;
+  color: var(--red);
+}
+
 .studio-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -968,6 +1101,19 @@ a {
   font-family: var(--serif);
   font-size: 19px;
   font-weight: 600;
+}
+
+.poster-workbench h2 em {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: var(--red);
+  background: var(--red-soft);
+  font-family: var(--sans);
+  font-size: 8px;
+  font-style: normal;
+  vertical-align: 2px;
 }
 
 .poster-workbench header span {
@@ -1154,6 +1300,174 @@ a {
 .poster-actions button:hover,
 .drawer-actions button:hover {
   transform: translateY(-1px);
+}
+
+.studio-loading {
+  grid-column: 1 / -1;
+  padding: 60px;
+  border: 1px dashed var(--line);
+  border-radius: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.library-search {
+  display: flex;
+  gap: 10px;
+  margin: 26px 0 12px;
+}
+
+.library-search input {
+  min-width: 0;
+  flex: 1;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  outline: none;
+  color: var(--ink);
+  background: rgba(255,255,255,.58);
+}
+
+.library-search input:focus {
+  border-color: rgba(157,49,40,.36);
+  box-shadow: 0 0 0 4px rgba(157,49,40,.06);
+}
+
+.library-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.library-chips button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  background: rgba(251,248,240,.6);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.library-status {
+  margin: 16px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.library-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: rgba(251,248,240,.82);
+}
+
+.library-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background: var(--paper-deep);
+  object-fit: cover;
+}
+
+.library-copy {
+  padding: 14px;
+}
+
+.library-copy > span {
+  color: var(--red);
+  font-size: 9px;
+}
+
+.library-copy h3 {
+  margin: 5px 0 4px;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.library-copy p {
+  min-height: 2.6em;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.library-copy a {
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.calendar-timeline {
+  display: grid;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.calendar-item {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: center;
+  padding: 17px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(251,248,240,.75);
+}
+
+.calendar-date {
+  text-align: center;
+  border-right: 1px solid var(--line);
+}
+
+.calendar-date b {
+  display: block;
+  color: var(--red);
+  font-family: var(--serif);
+  font-size: 30px;
+  font-weight: 500;
+}
+
+.calendar-date span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.calendar-tag {
+  color: var(--red);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.calendar-content h3 {
+  margin: 3px 0;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.calendar-content p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.calendar-item > button {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink-soft);
+  background: transparent;
+  cursor: pointer;
+  font-size: 10px;
 }
 
 .source-table {
@@ -1567,6 +1881,14 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .studio-assistant {
+    grid-template-columns: 1fr;
+  }
+
+  .library-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .method-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1595,8 +1917,8 @@ a {
 
   .nav-button {
     min-width: 0;
-    padding: 8px 6px;
-    font-size: 12px;
+    padding: 8px 5px;
+    font-size: 11px;
     white-space: nowrap;
   }
 
@@ -1712,6 +2034,34 @@ a {
 
   .studio-grid {
     grid-template-columns: 1fr;
+  }
+
+  .record-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pack-guide {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .library-search {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .library-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .calendar-item {
+    grid-template-columns: 58px 1fr;
+  }
+
+  .calendar-item > button {
+    grid-column: 2;
+    justify-self: start;
   }
 
   .poster-preview h3 {

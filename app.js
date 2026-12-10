@@ -7,9 +7,15 @@ const state = {
   query: "",
   view: "radar",
   studioId: "",
+  studioRenderToken: 0,
+  libraryAssets: [],
+  libraryQuery: "",
+  libraryLoading: false,
   staticMode: false,
   refreshing: false,
 };
+
+const PUBLISH_RECORDS_KEY = "shuhua-publishing-records-v1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -111,6 +117,7 @@ function renderCategories() {
 function eventCard(event, index) {
   const color = eventColor(event);
   const newsUrl = event.sources?.[0]?.url || "";
+  const record = loadPublishingRecords()[event.id];
   const labels = (event.labels || []).slice(0, 3)
     .map((label) => `<span class="event-label ${label === "多源" ? "new" : ""}">${escapeHtml(label)}</span>`)
     .join("");
@@ -126,6 +133,9 @@ function eventCard(event, index) {
           <span class="event-tag" style="--tag-color:${escapeHtml(color)}">${escapeHtml(event.category)}</span>
           ${event.is_new ? '<span class="event-label new">新事件</span>' : ""}
           ${labels}
+          ${record?.status && record.status !== "未处理"
+            ? `<span class="event-label record-status">${escapeHtml(record.status)}</span>`
+            : ""}
         </div>
         <h3>${escapeHtml(event.title)}</h3>
         <p class="summary">${escapeHtml(event.summary)}</p>
@@ -335,9 +345,19 @@ function syncViewUrl() {
   if (state.view === "studio") {
     url.searchParams.set("view", "studio");
     if (state.studioId) url.searchParams.set("event", state.studioId);
+    url.searchParams.delete("q");
+  } else if (state.view === "library") {
+    url.searchParams.set("view", "library");
+    if (state.libraryQuery) url.searchParams.set("q", state.libraryQuery);
+    url.searchParams.delete("event");
+  } else if (state.view === "calendar") {
+    url.searchParams.set("view", "calendar");
+    url.searchParams.delete("event");
+    url.searchParams.delete("q");
   } else {
     url.searchParams.delete("view");
     url.searchParams.delete("event");
+    url.searchParams.delete("q");
   }
   window.history.pushState({}, "", url);
 }
@@ -350,6 +370,15 @@ function switchView(view) {
   $$(".view").forEach((section) => section.classList.remove("active"));
   $(`#${view}View`).classList.add("active");
   if (view === "studio") renderStudio();
+  if (view === "library") {
+    renderLibrary();
+    if (!state.libraryAssets.length && !state.libraryLoading && !state.libraryQuery) {
+      const defaultQuery = "Chinese landscape painting";
+      $("#librarySearchInput").value = defaultQuery;
+      searchOpenAccess(defaultQuery);
+    }
+  }
+  if (view === "calendar") renderCalendar();
   syncViewUrl();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -383,18 +412,21 @@ const STUDIO_STYLES = [
     label: "大字海报",
     description: "标题主导，适合热点",
     caption: "hot",
+    packOrder: 1,
   },
   {
     id: "ink",
     label: "文人纸墨",
     description: "传统留白，适合书画",
     caption: "knowledge",
+    packOrder: 2,
   },
   {
     id: "brief",
     label: "新闻简讯",
     description: "重点清晰，适合资讯",
     caption: "hot",
+    packOrder: 3,
   },
   {
     id: "exhibition",
@@ -407,6 +439,7 @@ const STUDIO_STYLES = [
     label: "深色问答",
     description: "问题引导，适合互动",
     caption: "interaction",
+    packOrder: 4,
   },
   {
     id: "grid",
@@ -419,6 +452,30 @@ const STUDIO_STYLES = [
 const STUDIO_STYLE_MAP = Object.fromEntries(
   STUDIO_STYLES.map((style) => [style.id, style]),
 );
+
+function canvasTitleFamily(style) {
+  if (style === "poster" || style === "grid") {
+    return '"ZCOOL QingKe HuangYou", "Songti SC", STSong, serif';
+  }
+  if (style === "ink" || style === "exhibition") {
+    return '"ZCOOL XiaoWei", "Songti SC", STSong, serif';
+  }
+  if (style === "question") {
+    return '"Ma Shan Zheng", "Songti SC", STSong, serif';
+  }
+  return '"Songti SC", STSong, "Noto Serif CJK SC", serif';
+}
+
+async function ensureStudioFontsLoaded() {
+  if (!document.fonts?.load) return;
+  const timeout = new Promise((resolve) => setTimeout(resolve, 4500));
+  const loading = Promise.allSettled([
+    document.fonts.load('400 120px "Ma Shan Zheng"'),
+    document.fonts.load('400 120px "ZCOOL XiaoWei"'),
+    document.fonts.load('400 120px "ZCOOL QingKe HuangYou"'),
+  ]);
+  await Promise.race([loading, timeout]);
+}
 
 function eventDateParts(value) {
   const date = new Date(value || Date.now());
@@ -543,18 +600,27 @@ function wrapCanvasText(ctx, text, maxWidth) {
   return lines;
 }
 
-function fitCanvasText(ctx, text, maxWidth, maxLines, preferredSize, minimumSize, weight = 600) {
+function fitCanvasText(
+  ctx,
+  text,
+  maxWidth,
+  maxLines,
+  preferredSize,
+  minimumSize,
+  weight = 600,
+  fontFamily = '"Songti SC", STSong, "Noto Serif CJK SC", serif',
+) {
   let size = preferredSize;
   let lines = [];
   while (size >= minimumSize) {
-    ctx.font = `${weight} ${size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+    ctx.font = `${weight} ${size}px ${fontFamily}`;
     lines = wrapCanvasText(ctx, text, maxWidth);
     if (lines.length <= maxLines) break;
     size -= 2;
   }
   if (lines.length > maxLines) {
     for (let smaller = minimumSize - 2; smaller >= 18; smaller -= 2) {
-      ctx.font = `${weight} ${smaller}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+      ctx.font = `${weight} ${smaller}px ${fontFamily}`;
       lines = wrapCanvasText(ctx, text, maxWidth);
       if (lines.length <= maxLines) {
         size = smaller;
@@ -575,9 +641,29 @@ function canvasBodyText(event) {
   return /[。！？!?]$/.test(cleaned) ? cleaned : `${cleaned}。`;
 }
 
-function drawCanvasTitle(ctx, text, x, y, maxWidth, maxLines, preferred, minimum, color) {
-  const layout = fitCanvasText(ctx, text, maxWidth, maxLines, preferred, minimum, 700);
-  ctx.font = `700 ${layout.size}px "Songti SC", STSong, "Noto Serif CJK SC", serif`;
+function drawCanvasTitle(
+  ctx,
+  text,
+  x,
+  y,
+  maxWidth,
+  maxLines,
+  preferred,
+  minimum,
+  color,
+  fontFamily = '"Songti SC", STSong, "Noto Serif CJK SC", serif',
+) {
+  const layout = fitCanvasText(
+    ctx,
+    text,
+    maxWidth,
+    maxLines,
+    preferred,
+    minimum,
+    700,
+    fontFamily,
+  );
+  ctx.font = `700 ${layout.size}px ${fontFamily}`;
   ctx.fillStyle = color;
   const lineHeight = Math.round(layout.size * 1.23);
   layout.lines.forEach((line, index) => {
@@ -616,7 +702,16 @@ function createCanvasBase(style, event) {
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, width, height);
   ctx.textBaseline = "top";
-  return { canvas, ctx, theme, width, height, margin, textWidth };
+  return {
+    canvas,
+    ctx,
+    theme,
+    width,
+    height,
+    margin,
+    textWidth,
+    titleFamily: canvasTitleFamily(style),
+  };
 }
 
 function renderPosterStyle(base, event) {
@@ -631,6 +726,7 @@ function renderPosterStyle(base, event) {
     152,
     76,
     theme.ink,
+    base.titleFamily,
   );
   const accentHeight = Math.max(138, title.bottom - 64);
   ctx.fillStyle = theme.accent;
@@ -664,6 +760,7 @@ function renderInkStyle(base, event) {
     132,
     72,
     theme.ink,
+    base.titleFamily,
   );
   ctx.fillStyle = theme.accent;
   ctx.fillRect(56, 116, 6, title.bottom - 110);
@@ -698,6 +795,7 @@ function renderBriefStyle(base, event) {
     120,
     66,
     "#f8f5ec",
+    base.titleFamily,
   );
   ctx.fillStyle = theme.line;
   ctx.fillRect(margin, 346, textWidth, 2);
@@ -730,6 +828,7 @@ function renderExhibitionStyle(base, event) {
     96,
     64,
     theme.ink,
+    base.titleFamily,
   );
   const ruleY = Math.max(title.bottom + 48, 380);
   ctx.fillStyle = theme.line;
@@ -762,6 +861,7 @@ function renderQuestionStyle(base, event) {
     132,
     72,
     theme.ink,
+    base.titleFamily,
   );
   ctx.fillStyle = theme.accent;
   ctx.fillRect(44, 92, 7, Math.max(148, title.bottom - 88));
@@ -796,6 +896,7 @@ function renderGridStyle(base, event) {
     112,
     64,
     "#f5f0e6",
+    base.titleFamily,
   );
   ctx.strokeStyle = theme.line;
   ctx.lineWidth = 2;
@@ -831,6 +932,99 @@ function createPosterCanvas(event, style) {
   return (renderers[style] || renderPosterStyle)(base, event);
 }
 
+function loadPublishingRecords() {
+  try {
+    return JSON.parse(localStorage.getItem(PUBLISH_RECORDS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function savePublishingRecords(records) {
+  localStorage.setItem(PUBLISH_RECORDS_KEY, JSON.stringify(records));
+}
+
+function statusLabel(status) {
+  return status || "未处理";
+}
+
+function renderStudioAssistant(event) {
+  const root = $("#studioAssistant");
+  if (!root || !event) return;
+  const records = loadPublishingRecords();
+  const record = records[event.id] || {};
+  const todayKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const titleOptions = [
+    ["快讯标题", studioTitle(event, "poster")],
+    ["知识标题", `看懂${event.content?.short_title || event.title}`],
+    ["互动标题", event.content?.question || "你怎么看这条书画新闻？"],
+  ];
+  root.innerHTML = `
+    <section class="assistant-panel">
+      <div class="assistant-heading">
+        <span>编辑助手</span>
+        <small>标题备选，点击即可复制</small>
+      </div>
+      <div class="assistant-titles">
+        ${titleOptions.map(([label, text]) => `
+          <button type="button" data-copy-text="${escapeHtml(text)}">
+            <small>${escapeHtml(label)}</small>
+            <span>${escapeHtml(text)}</span>
+          </button>`).join("")}
+      </div>
+    </section>
+    <section class="assistant-panel record-panel">
+      <div class="assistant-heading">
+        <span>发布记录</span>
+        <small>仅保存在当前浏览器</small>
+      </div>
+      <div class="record-fields">
+        <label>状态
+          <select id="recordStatus">
+            ${["未处理", "已收藏", "制作中", "待发布", "已发布"].map((status) =>
+              `<option value="${status}" ${statusLabel(record.status) === status ? "selected" : ""}>${status}</option>`
+            ).join("")}
+          </select>
+        </label>
+        <label>发布日期
+          <input id="recordDate" type="date" value="${escapeHtml(record.date || todayKey)}">
+        </label>
+        <label>点赞
+          <input id="metricLikes" type="number" min="0" value="${Number(record.likes || 0)}">
+        </label>
+        <label>收藏
+          <input id="metricSaves" type="number" min="0" value="${Number(record.saves || 0)}">
+        </label>
+        <label>评论
+          <input id="metricComments" type="number" min="0" value="${Number(record.comments || 0)}">
+        </label>
+        <button class="primary-button" id="savePublishRecord" type="button">保存记录</button>
+      </div>
+    </section>`;
+  $$("[data-copy-text]", root).forEach((button) => {
+    button.addEventListener("click", () => copyText(button.dataset.copyText));
+  });
+  $("#savePublishRecord")?.addEventListener("click", () => {
+    const current = loadPublishingRecords();
+    current[event.id] = {
+      status: $("#recordStatus").value,
+      date: $("#recordDate").value,
+      likes: Number($("#metricLikes").value || 0),
+      saves: Number($("#metricSaves").value || 0),
+      comments: Number($("#metricComments").value || 0),
+      updatedAt: new Date().toISOString(),
+    };
+    savePublishingRecords(current);
+    toast("发布记录已保存");
+    renderEvents();
+  });
+}
+
 function studioCard(event, style) {
   const definition = STUDIO_STYLE_MAP[style];
   const caption = captionFor(event, definition.caption);
@@ -839,7 +1033,7 @@ function studioCard(event, style) {
   return `
     <article class="poster-workbench">
       <header>
-        <h2>${definition.label}</h2>
+        <h2>${definition.label}${definition.packOrder ? `<em>发布包 ${definition.packOrder}</em>` : ""}</h2>
         <span>${definition.description}</span>
       </header>
       <img class="poster-image" src="${preview}" alt="${escapeHtml(title)}"
@@ -854,7 +1048,7 @@ function studioCard(event, style) {
     </article>`;
 }
 
-function renderStudio() {
+async function renderStudio() {
   const studioEvents = state.events.slice(0, 24);
   const select = $("#studioEventSelect");
   if (!studioEvents.length) {
@@ -870,6 +1064,11 @@ function renderStudio() {
     </option>`
   ).join("");
   const event = studioEvents.find((row) => row.id === state.studioId);
+  renderStudioAssistant(event);
+  const renderToken = ++state.studioRenderToken;
+  $("#studioGrid").innerHTML = '<div class="studio-loading">正在生成真实图片…</div>';
+  await ensureStudioFontsLoaded();
+  if (renderToken !== state.studioRenderToken) return;
   $("#studioGrid").innerHTML = STUDIO_STYLES
     .map((style) => studioCard(event, style.id))
     .join("");
@@ -877,6 +1076,178 @@ function renderStudio() {
     button.addEventListener("click", () => {
       const area = $(`textarea[data-caption="${CSS.escape(button.dataset.copyStudio)}"]`);
       copyText(area?.value || "");
+    });
+  });
+}
+
+function libraryQueryForEvent(event) {
+  const text = `${event.title} ${event.summary}`;
+  const mappings = [
+    ["莫奈", "Claude Monet"],
+    ["齐白石", "Qi Baishi"],
+    ["张大千", "Zhang Daqian"],
+    ["书法", "Chinese calligraphy"],
+    ["花鸟", "Chinese bird and flower painting"],
+    ["山水", "Chinese landscape painting"],
+    ["玉", "Chinese jade"],
+    ["兵马俑", "Chinese tomb figure"],
+    ["瓷器", "Chinese ceramics"],
+    ["人物画", "Chinese figure painting"],
+  ];
+  return mappings.find(([keyword]) => text.includes(keyword))?.[1] || "Chinese painting";
+}
+
+async function searchOpenAccess(query) {
+  const cleaned = query.trim();
+  if (!cleaned) return;
+  state.libraryQuery = cleaned;
+  state.libraryLoading = true;
+  renderLibrary();
+
+  const metPromise = (async () => {
+    const searchUrl = `https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&isPublicDomain=true&q=${encodeURIComponent(cleaned)}&offset=0&limit=5`;
+    const search = await fetch(searchUrl).then((response) => {
+      if (!response.ok) throw new Error(`Met ${response.status}`);
+      return response.json();
+    });
+    const ids = (search.objectIDs || []).slice(0, 5);
+    const objects = await Promise.allSettled(
+      ids.map((id) => fetch(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`)
+        .then((response) => response.ok ? response.json() : null)),
+    );
+    return objects
+      .filter((result) => result.status === "fulfilled" && result.value?.isPublicDomain)
+      .map((result) => result.value)
+      .filter((item) => item.primaryImageSmall)
+      .map((item) => ({
+        source: "大都会艺术博物馆",
+        license: "Public Domain",
+        title: item.title || "无题",
+        creator: item.artistDisplayName || item.culture || item.department || "",
+        date: item.objectDate || "",
+        image: item.primaryImageSmall,
+        page: item.objectURL,
+      }));
+  })().catch(() => []);
+
+  const clevelandPromise = (async () => {
+    const url = `https://openaccess-api.clevelandart.org/api/artworks/?q=${encodeURIComponent(cleaned)}&cc0=1&limit=8`;
+    const payload = await fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`Cleveland ${response.status}`);
+      return response.json();
+    });
+    return (payload.data || [])
+      .filter((item) => item.images?.web?.url)
+      .map((item) => ({
+        source: "克利夫兰艺术博物馆",
+        license: "CC0",
+        title: item.title || "无题",
+        creator: item.creators?.[0]?.description || item.culture?.[0] || "",
+        date: item.creation_date || "",
+        image: item.images.web.url,
+        page: item.url,
+      }));
+  })().catch(() => []);
+
+  const [met, cleveland] = await Promise.all([metPromise, clevelandPromise]);
+  state.libraryAssets = [...met, ...cleveland];
+  state.libraryLoading = false;
+  renderLibrary();
+}
+
+function renderLibrary() {
+  const status = $("#libraryStatus");
+  const grid = $("#libraryGrid");
+  if (!status || !grid) return;
+  if (state.libraryLoading) {
+    status.textContent = `正在搜索“${state.libraryQuery}”的公版馆藏…`;
+    grid.innerHTML = '<div class="studio-loading">正在连接开放馆藏接口…</div>';
+    return;
+  }
+  if (!state.libraryAssets.length) {
+    status.textContent = state.libraryQuery
+      ? `没有找到“${state.libraryQuery}”的可用馆藏，试试更宽泛的关键词。`
+      : "输入关键词开始搜索。";
+    grid.innerHTML = "";
+    return;
+  }
+  status.textContent = `“${state.libraryQuery}”找到 ${state.libraryAssets.length} 件开放馆藏。图片可右键或长按另存。`;
+  grid.innerHTML = state.libraryAssets.map((asset) => `
+    <article class="library-card">
+      <img src="${escapeHtml(asset.image)}" alt="${escapeHtml(asset.title)}"
+        loading="lazy" referrerpolicy="no-referrer">
+      <div class="library-copy">
+        <span>${escapeHtml(asset.source)} · ${escapeHtml(asset.license)}</span>
+        <h3>${escapeHtml(asset.title)}</h3>
+        <p>${escapeHtml([asset.creator, asset.date].filter(Boolean).join(" · "))}</p>
+        ${asset.page ? `<a href="${escapeHtml(asset.page)}" target="_blank" rel="noopener">查看馆藏页 ↗</a>` : ""}
+      </div>
+    </article>`).join("");
+}
+
+function calendarNodeForDate(date) {
+  const key = `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const fixed = {
+    "12-21": ["冬至", "古画里的冬日、围炉与雪景", "节气"],
+    "01-01": ["元旦", "新岁第一幅书画与年度一字", "节日"],
+    "01-05": ["小寒", "寒梅、岁寒三友与冬日壁纸", "节气"],
+    "01-20": ["大寒", "一年最后的留白与岁末总结", "节气"],
+    "02-04": ["立春", "春山、春水与新年题画诗", "节气"],
+    "03-08": ["女性艺术家", "被艺术史忽略的女性创作者", "人物"],
+    "05-18": ["国际博物馆日", "博物馆里的书画细节", "行业"],
+    "06-13": ["文化和自然遗产日", "书画、非遗与活态传承", "行业"],
+    "09-28": ["孔子诞辰", "经典、书法与文人传统", "人物"],
+  };
+  if (fixed[key]) {
+    const [title, description, tag] = fixed[key];
+    return { title, description, tag, query: title };
+  }
+  const weekday = date.getDay();
+  const weekly = {
+    1: ["周一看技法", "临帖、用笔、构图与鉴赏", "技法", "书法 临帖"],
+    3: ["周三看看展", "本周展览与博物馆动态", "展讯", "展览 美术馆"],
+    5: ["周五看名作", "名作局部、题跋与艺术史", "名作", "书画 名作"],
+    0: ["周末互动", "壁纸、投票与评论区问题", "互动", "书画 壁纸"],
+  };
+  if (!weekly[weekday]) return null;
+  const [title, description, tag, query] = weekly[weekday];
+  return { title, description, tag, query };
+}
+
+function renderCalendar() {
+  const root = $("#calendarTimeline");
+  if (!root) return;
+  const today = new Date();
+  const items = [];
+  for (let offset = 0; offset < 45 && items.length < 12; offset += 1) {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+    const node = calendarNodeForDate(date);
+    if (!node) continue;
+    items.push({ ...node, date });
+  }
+  root.innerHTML = items.map((item, index) => `
+    <article class="calendar-item">
+      <div class="calendar-date">
+        <b>${String(item.date.getDate()).padStart(2, "0")}</b>
+        <span>${item.date.getMonth() + 1}月</span>
+      </div>
+      <div class="calendar-content">
+        <span class="calendar-tag">${escapeHtml(item.tag)}</span>
+        <h3>${escapeHtml(item.title)}</h3>
+        <p>${escapeHtml(item.description)}</p>
+      </div>
+      <button type="button" data-calendar-query="${escapeHtml(item.query)}">找相关新闻 →</button>
+    </article>`).join("");
+  $$("[data-calendar-query]", root).forEach((button) => {
+    button.addEventListener("click", () => {
+      $("#searchInput").value = button.dataset.calendarQuery;
+      state.query = button.dataset.calendarQuery;
+      state.category = "全部";
+      state.hours = 168;
+      $$(".range-button").forEach((item) => item.classList.toggle("active", item.dataset.hours === "168"));
+      switchView("radar");
+      renderCategories();
+      applyFilters();
     });
   });
 }
@@ -977,6 +1348,27 @@ function bindEvents() {
     syncViewUrl();
     $("#studioEventSelect").value = state.studioId;
   });
+  $("#findStudioAssets")?.addEventListener("click", () => {
+    const event = state.events.find((row) => row.id === state.studioId);
+    if (!event) return;
+    const query = libraryQueryForEvent(event);
+    state.libraryQuery = query;
+    $("#librarySearchInput").value = query;
+    switchView("library");
+    searchOpenAccess(query);
+  });
+  $("#librarySearchForm")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    searchOpenAccess($("#librarySearchInput").value);
+    syncViewUrl();
+  });
+  $("#libraryChips")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-library-query]");
+    if (!button) return;
+    $("#librarySearchInput").value = button.dataset.libraryQuery;
+    searchOpenAccess(button.dataset.libraryQuery);
+    syncViewUrl();
+  });
   $("#closeDrawer").addEventListener("click", closeDrawer);
   $("#drawerBackdrop").addEventListener("click", closeDrawer);
   document.addEventListener("keydown", (event) => {
@@ -999,8 +1391,13 @@ async function init() {
   const initialParams = new URLSearchParams(window.location.search);
   const requestedView = initialParams.get("view");
   state.studioId = initialParams.get("event") || "";
-  if (["radar", "studio"].includes(requestedView)) {
+  state.libraryQuery = initialParams.get("q") || "";
+  if (state.libraryQuery) $("#librarySearchInput").value = state.libraryQuery;
+  if (["radar", "studio", "library", "calendar"].includes(requestedView)) {
     switchView(requestedView);
+  }
+  if (requestedView === "library" && state.libraryQuery && !state.libraryAssets.length) {
+    searchOpenAccess(state.libraryQuery);
   }
   const testImageStyle = initialParams.get("testImage");
   if (STUDIO_STYLES.some((style) => style.id === testImageStyle)) {

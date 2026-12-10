@@ -7,6 +7,9 @@
   <meta name="description" content="独立运行的书画界新闻雷达，自动抓取公开来源并生成贴图文案。">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&family=ZCOOL+QingKe+HuangYou&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <title>书画热点雷达 · 独立书画新闻站</title>
 </head>
@@ -23,6 +26,8 @@
     <nav class="topnav" aria-label="主要栏目">
       <button class="nav-button active" type="button" data-view="radar">热点总览</button>
       <button class="nav-button" type="button" data-view="studio">贴图工坊</button>
+      <button class="nav-button" type="button" data-view="library">公版素材</button>
+      <button class="nav-button" type="button" data-view="calendar">内容日历</button>
     </nav>
     <div class="live-state">
       <span class="live-dot" id="liveDot"></span>
@@ -137,8 +142,56 @@
       <div class="studio-filter">
         <span>选择事件</span>
         <select id="studioEventSelect" aria-label="选择贴图事件"></select>
+        <button class="plain-button studio-assets-button" id="findStudioAssets" type="button">找公版素材</button>
+      </div>
+      <div id="studioAssistant" class="studio-assistant"></div>
+      <div class="pack-guide">
+        <b>推荐发布包</b>
+        <span>大字海报 → 文人纸墨 → 新闻简讯 → 深色问答，四张图形成“封面、细节、背景、互动”的完整内容。</span>
       </div>
       <div id="studioGrid" class="studio-grid"></div>
+    </section>
+
+    <section id="libraryView" class="view">
+      <div class="studio-head">
+        <div>
+          <span class="eyebrow">OPEN ACCESS LIBRARY</span>
+          <h1>公版书画素材库</h1>
+          <p>从大都会艺术博物馆和克利夫兰艺术博物馆的开放馆藏中搜索作品。素材仅收录公共领域或 CC0 馆藏，可长按或右键另存。</p>
+        </div>
+        <div class="studio-tip">
+          <b>版权说明</b>
+          <span>保存和使用时建议保留作品名、作者、馆藏机构与馆藏链接。页面不提供批量下载。</span>
+        </div>
+      </div>
+      <form class="library-search" id="librarySearchForm">
+        <input id="librarySearchInput" type="search" placeholder="搜索山水、书法、花鸟、玉器、莫奈…" autocomplete="off">
+        <button class="primary-button" type="submit">搜索馆藏</button>
+      </form>
+      <div class="library-chips" id="libraryChips">
+        <button type="button" data-library-query="Chinese landscape painting">山水</button>
+        <button type="button" data-library-query="Chinese calligraphy">书法</button>
+        <button type="button" data-library-query="Chinese bird and flower painting">花鸟</button>
+        <button type="button" data-library-query="Chinese jade">玉器</button>
+        <button type="button" data-library-query="Claude Monet">莫奈</button>
+      </div>
+      <p class="library-status" id="libraryStatus">输入关键词开始搜索。</p>
+      <div id="libraryGrid" class="library-grid"></div>
+    </section>
+
+    <section id="calendarView" class="view">
+      <div class="studio-head">
+        <div>
+          <span class="eyebrow">EDITORIAL CALENDAR</span>
+          <h1>未来选题日历</h1>
+          <p>把节气、行业节点和固定栏目提前排进内容计划。点击选题可回到热点页继续搜索。</p>
+        </div>
+        <div class="studio-tip">
+          <b>稳定更新</b>
+          <span>热点负责拉新，固定栏目负责培养读者习惯。建议每周至少保留两条不依赖突发热点的内容。</span>
+        </div>
+      </div>
+      <div id="calendarTimeline" class="calendar-timeline"></div>
     </section>
 
   </main>
