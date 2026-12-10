@@ -8,3 +8,4 @@ daily/*/.complete
 .article-cache.json
 .radar-snapshot.json
 preview-*.png
+.art-sources.env

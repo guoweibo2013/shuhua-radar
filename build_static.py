@@ -27,6 +27,28 @@ STATIC_FILES = (
 )
 
 
+def load_source_config() -> Path:
+    config_path = Path(
+        os.environ.get("SHUHUA_RADAR_SOURCE_ENV", ROOT / ".art-sources.env")
+    ).expanduser()
+    if not config_path.exists():
+        return config_path
+    for raw_line in config_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+    return config_path
+
+
 def artwork_query(event: dict) -> str:
     text = f"{event.get('title', '')} {event.get('summary', '')}"
     mappings = (
@@ -431,6 +453,7 @@ def build(output: Path) -> None:
 
 
 def main() -> None:
+    load_source_config()
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default=str(ROOT / "dist"))
     args = parser.parse_args()

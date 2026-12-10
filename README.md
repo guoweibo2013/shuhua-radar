@@ -74,6 +74,30 @@ python3 build_static.py --output dist
 
 `dist/` 可以直接部署到 GitHub Pages、Cloudflare Pages 或任意静态空间。仓库内已经带有 GitHub Actions 工作流，推送到 GitHub 并启用 Pages 后，每两小时自动更新一次。
 
+## 开放馆藏 API 配置
+
+本机配置：
+
+```bash
+cp art-sources.env.example .art-sources.env
+# 编辑 .art-sources.env，填入需要启用的 Key 和开关
+python3 build_static.py --output dist
+```
+
+`.art-sources.env` 已加入 `.gitignore`，不要提交到公开仓库。
+
+GitHub Pages 配置：
+
+1. 在仓库的 `Settings → Secrets and variables → Actions` 中添加 Secrets：
+   - `SMITHSONIAN_API_KEY`
+   - `HARVARD_ART_MUSEUMS_API_KEY`
+2. 在 `Variables` 中添加：
+   - `ENABLE_AIC_ART=true`
+   - `ENABLE_ADDITIONAL_ART_PROVIDERS=true`
+3. 重新运行 `Update Shuhua Radar` 工作流。
+
+Secrets 用于保存 Key；Variables 用于保存开关。没有配置 Key 时，系统会继续使用大都会、克利夫兰和 Smithsonian 的限额接口。
+
 ## 编辑边界
 
 - 自动摘要是压缩后的发布草稿，正式发布前必须打开原文核对事实、展期、人名和作品信息。
