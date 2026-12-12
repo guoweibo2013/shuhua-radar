@@ -22,6 +22,7 @@ import collector
 
 ROOT = Path(__file__).resolve().parent
 DAILY_ROOT = ROOT / "daily"
+HISTORY_FILE = DAILY_ROOT / "history.json"
 WEEKDAYS = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
 
 
@@ -178,6 +179,10 @@ def choose_events(
                     "舞剧",
                     "歌剧",
                     "声乐",
+                    "粤剧",
+                    "京剧",
+                    "昆曲",
+                    "订戏会",
                 )
             )
         )
@@ -236,25 +241,95 @@ def choose_events(
     return chosen[:3]
 
 
-def previous_day_exclusions(
+def recent_exclusions(
     generated_at: datetime,
+    days: int = 30,
 ) -> tuple[set[str], set[str], set[str]]:
-    previous_dir = DAILY_ROOT / (
-        generated_at.date() - timedelta(days=1)
-    ).strftime("%Y-%m-%d")
-    payload = collector.read_json(previous_dir / "editorial.json", {})
+    today = generated_at.date()
+    cutoff = today - timedelta(days=days)
     excluded_ids: set[str] = set()
     excluded_titles: set[str] = set()
     excluded_urls: set[str] = set()
-    for event in payload.get("events", []):
-        if event.get("id"):
-            excluded_ids.add(event["id"])
-        if event.get("title"):
-            excluded_titles.add(collector.normalized_title(event["title"]))
-        for source in event.get("sources", []):
-            if source.get("url"):
-                excluded_urls.add(source["url"])
+    history = collector.read_json(HISTORY_FILE, {})
+    for record in history.get("entries", []):
+        try:
+            used_at = datetime.fromisoformat(record["used_at"]).date()
+        except (KeyError, ValueError, TypeError):
+            continue
+        if used_at < cutoff:
+            continue
+        for event in record.get("events", []):
+            if event.get("id"):
+                excluded_ids.add(event["id"])
+            if event.get("title"):
+                excluded_titles.add(collector.normalized_title(event["title"]))
+            for source in event.get("sources", []):
+                if source.get("url"):
+                    excluded_urls.add(source["url"])
+    if not DAILY_ROOT.exists():
+        return excluded_ids, excluded_titles, excluded_urls
+    for day_dir in DAILY_ROOT.iterdir():
+        if not day_dir.is_dir():
+            continue
+        try:
+            day = datetime.strptime(day_dir.name, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if day < cutoff or day >= today:
+            continue
+        payload = collector.read_json(day_dir / "editorial.json", {})
+        for event in payload.get("events", []):
+            if event.get("id"):
+                excluded_ids.add(event["id"])
+            if event.get("title"):
+                excluded_titles.add(collector.normalized_title(event["title"]))
+            for source in event.get("sources", []):
+                if source.get("url"):
+                    excluded_urls.add(source["url"])
     return excluded_ids, excluded_titles, excluded_urls
+
+
+def bootstrap_history() -> None:
+    if HISTORY_FILE.exists() or not DAILY_ROOT.exists():
+        return
+    entries = []
+    for day_dir in sorted(DAILY_ROOT.iterdir()):
+        if not day_dir.is_dir():
+            continue
+        try:
+            day = datetime.strptime(day_dir.name, "%Y-%m-%d")
+        except ValueError:
+            continue
+        payload = collector.read_json(day_dir / "editorial.json", {})
+        events = payload.get("events", [])
+        if not events:
+            continue
+        entries.append(
+            {
+                "used_at": day.isoformat(),
+                "events": events,
+            }
+        )
+    collector.write_json(HISTORY_FILE, {"version": 1, "entries": entries})
+
+
+def record_history(generated_at: datetime, events: list[dict]) -> None:
+    payload = collector.read_json(HISTORY_FILE, {"version": 1, "entries": []})
+    entries = payload.setdefault("entries", [])
+    entries.append(
+        {
+            "used_at": collector.iso(generated_at),
+            "events": [
+                {
+                    "id": event.get("id"),
+                    "title": event.get("title"),
+                    "sources": event.get("sources", []),
+                }
+                for event in events
+            ],
+        }
+    )
+    collector.write_json(HISTORY_FILE, payload)
 
 
 def headline_for(events: list[dict]) -> tuple[str, str]:
@@ -545,11 +620,12 @@ def main() -> None:
         print(f"already completed for {generated_at.strftime('%Y-%m-%d')}")
         return
 
+    bootstrap_history()
     if args.force_refresh:
         snapshot = collector.collect_snapshot(force=True)
     else:
         snapshot = collector.collect_snapshot(force=False)
-    excluded_ids, excluded_titles, excluded_urls = previous_day_exclusions(generated_at)
+    excluded_ids, excluded_titles, excluded_urls = recent_exclusions(generated_at)
     events = choose_events(
         snapshot,
         excluded_ids=excluded_ids,
@@ -593,6 +669,7 @@ def main() -> None:
         )
         print(f"note: {note_id}")
         print(f"folder: 书画贴图日更 / {note_name}")
+        record_history(generated_at, events)
         if args.once_per_day:
             completion_marker.write_text(
                 collector.iso(collector.now_cn()),
