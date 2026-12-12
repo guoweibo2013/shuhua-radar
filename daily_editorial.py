@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import colorsys
 import html
 import json
@@ -505,8 +506,6 @@ on run argv
   set noteName to item 1 of argv
   set notePrefix to item 2 of argv
   set noteHtml to item 3 of argv
-  set imagePath to item 4 of argv
-  set imageFile to POSIX file imagePath as alias
   tell application "Notes"
     tell account "iCloud"
       if not (exists folder "书画贴图日更") then
@@ -518,9 +517,6 @@ on run argv
         delete oldNote
       end repeat
       set newNote to make new note at targetFolder with properties {name:noteName, body:noteHtml}
-      tell newNote
-        make new attachment with data imageFile
-      end tell
       activate
       return id of newNote
     end tell
@@ -542,6 +538,12 @@ def note_html(events: list[dict]) -> str:
 
 
 def write_note(name: str, prefix: str, body: str, image_path: Path) -> str:
+    image_base64 = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    image_html = (
+        '<div><img src="data:image/png;base64,'
+        f'{image_base64}" style="width:100%;max-width:100%;height:auto;"></div>'
+        "<div><br></div>"
+    )
     result = subprocess.run(
         [
             "/usr/bin/osascript",
@@ -550,8 +552,7 @@ def write_note(name: str, prefix: str, body: str, image_path: Path) -> str:
             "--",
             name,
             prefix,
-            body,
-            str(image_path),
+            image_html + body,
         ],
         capture_output=True,
         text=True,
