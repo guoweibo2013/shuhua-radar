@@ -670,9 +670,11 @@ function compactPosterTitle(value) {
     "",
   );
   title = title.split(/[—–]{1,2}/)[0].trim();
-  if (title.length > 15) title = title.split(/[，,：:]/)[0];
-  if (title.length > 15) title = title.slice(0, 15).trim();
-  return title || String(value || "").slice(0, 15);
+  if (title.length > 24) {
+    const clause = title.split(/[，,：:]/)[0];
+    if (clause.length >= 6) title = clause;
+  }
+  return title || String(value || "");
 }
 
 function studioTitle(event, style) {
@@ -710,6 +712,9 @@ function studioTitle(event, style) {
     ["科技考古", "两汉食谱考古"],
     ["博博会", "博物馆科技创新"],
     ["新文艺群体陶瓷绘画", "陶瓷绘画作品展"],
+    ["海南锦绣世界", "海南锦绣文化周"],
+    ["沈尧伊长征", "沈尧伊长征美术展"],
+    ["西藏可移动文物", "西藏可移动文物普查"],
   ];
   const matched = mappings.find(([keyword]) => title.includes(keyword));
   return matched?.[1] || compactPosterTitle(event.content?.short_title || title);
@@ -777,9 +782,18 @@ function fitCanvasText(
 function canvasBodyText(event) {
   const raw = event.summary || event.content?.summary || "";
   const cleaned = raw
-    .replace(/(?:…+|\.{3,})/g, "，")
+    .replace(/(?:…+|\.{3,})/g, "")
     .replace(/[，；：、\s]+$/, "")
     .trim();
+  const sentences = cleaned.match(/[^。！？!?]+[。！？!?]/g) || [];
+  if (sentences.length) {
+    let output = "";
+    for (const sentence of sentences) {
+      if (output && output.length + sentence.length > 280) break;
+      output += sentence;
+    }
+    return output;
+  }
   return /[。！？!?]$/.test(cleaned) ? cleaned : `${cleaned}。`;
 }
 

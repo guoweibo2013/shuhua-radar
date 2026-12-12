@@ -53,11 +53,11 @@ def compact_poster_title(title: str) -> str:
         value,
     )
     value = re.split(r"[—–]{1,2}", value)[0].strip(" -_—")
-    if len(value) > 15:
-        value = re.split(r"[，,：:]", value)[0]
-    if len(value) > 15:
-        value = value[:15].rstrip("，。；：、 ")
-    return value or collector.clean_text(title)[:15]
+    if len(value) > 24:
+        clause = re.split(r"[，,：:]", value)[0]
+        if len(clause) >= 6:
+            value = clause
+    return value or collector.clean_text(title)
 
 
 def short_event_label(title: str) -> str:
@@ -91,6 +91,9 @@ def short_event_label(title: str) -> str:
         ("科技考古", "两汉食谱考古"),
         ("博博会", "博物馆科技创新"),
         ("新文艺群体陶瓷绘画", "陶瓷绘画作品展"),
+        ("海南锦绣世界", "海南锦绣文化周"),
+        ("沈尧伊长征", "沈尧伊长征美术展"),
+        ("西藏可移动文物", "西藏可移动文物普查"),
     )
     for keyword, label in mappings:
         if keyword in title:
@@ -139,8 +142,22 @@ def news_fact(event: dict) -> str:
     if "莫奈" in title:
         return "巴黎橘园美术馆举办“莫奈：描绘时间”展，以近40幅画作回看莫奈的创作变化。"
     cleaned = collector.clean_text(summary)
-    cleaned = re.sub(r"(?:…+|\.{3,})", "，", cleaned).strip("， ")
-    return cleaned if cleaned.endswith(("。", "！", "？")) else cleaned + "。"
+    cleaned = re.sub(r"(?:…+|\.{3,})", "", cleaned)
+    sentences = [
+        part.strip()
+        for part in re.split(r"(?<=[。！？])", cleaned)
+        if part.strip() and part.strip().endswith(("。", "！", "？"))
+    ]
+    if sentences:
+        output = ""
+        for sentence in sentences:
+            candidate = output + sentence
+            if output and len(candidate) > 280:
+                break
+            output = candidate
+        return output
+    fallback = cleaned.strip("，；：、 ")
+    return fallback if fallback.endswith(("。", "！", "？")) else fallback + "。"
 
 
 def choose_events(
